@@ -472,7 +472,7 @@ int freeFunctionWrapper(lua_State* lvm) {
 template <typename F>
 struct CallableBox : CallableHeader {
 	template <typename G>
-	explicit CallableBox(G&& f) : CallableHeader{&destroyFunction}, function(std::forward<G>(f)) {}
+	CallableBox(std::in_place_t, G&& f) : CallableHeader{&destroyFunction}, function(std::forward<G>(f)) {}
 	CallableBox(const CallableBox&) = delete;
 	CallableBox& operator=(const CallableBox&) = delete;
 
@@ -516,7 +516,7 @@ void pushCallable(lua_State* lvm, Callable&& callable) {
 		pushCallableMetatable(lvm);
 		{
 			StackGuard guard(lvm); // F's copy or move throws: drop the metatable
-			constructUserData<CallableBox<F>>(lvm, std::forward<Callable>(callable));
+			constructUserData<CallableBox<F>>(lvm, std::in_place, std::forward<Callable>(callable));
 			guard.release();
 		}
 		attachPushedMetatable(lvm);
