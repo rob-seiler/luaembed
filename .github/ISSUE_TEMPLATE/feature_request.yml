@@ -1,0 +1,11 @@
+name: Feature request
+description: Something LuaEmbed should be able to do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: What are you trying to do, and what is missing?
+      description: If you have an idea how it could look, add the C++ or Lua code you would like to write.
+    validations:
+      required: true
