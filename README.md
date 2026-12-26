@@ -115,7 +115,29 @@ bindings for Lua. LuaEmbed makes different trade-offs:
   on member pointers; there is no usertype DSL. Lua's stack stays hidden
   behind typed reads, writes and references.
 
-<!-- Benchmark results against sol2 and LuaBridge3 go here. -->
+### Speed
+
+| ns per iteration | LuaEmbed | sol2 | sol2, all checks | LuaBridge3 |
+|---|---:|---:|---:|---:|
+| Script calls two bound methods | 193 | 371 | 670 | 275 |
+| Script calls two inherited methods | 442 | 599 | 1329 | 1218 |
+| Script reads, writes and rereads a property | 341 | 297 | 587 | 400 |
+| Script sets a property through a setter | 136 | 165 | 341 | 162 |
+| Script calls a free C++ function | 70 | 136 | 271 | 69 |
+| C++ function returns a `shared_ptr`, script calls a method | 189 | 295 | 570 | 357 |
+| Script passes a `shared_ptr` to C++ | 148 | 137 | 276 | 105 |
+| C++ calls a Lua function | 54 | 19 | 51 | 49 |
+| C++ reads a table field | 28 | 18 | 30 | 103 |
+| C++ writes a table field | 40 | 17 | 25 | 87 |
+
+GCC 15.2, Release, Lua 5.4, AMD Ryzen 7 5700U; lower is better. "All checks" is
+sol2 with `SOL_ALL_SAFETIES_ON`; LuaEmbed has no switch that turns its checks off.
+
+LuaEmbed is fast where scripts call methods and functions of bound C++ code.
+sol2's default build is faster where C++ reads and writes tables or calls Lua
+functions, and slightly faster at plain data members. All 30 scenarios, also
+with Clang and with LTO, are in [comparison/RESULTS.md](comparison/RESULTS.md);
+[comparison/](comparison/README.md) has the code and how to run it.
 
 ## Building
 

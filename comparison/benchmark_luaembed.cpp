@@ -4,7 +4,7 @@
 // and scripts, written the way a luaembed user would write them.
 //
 // Where luaembed has no direct counterpart the choice is noted at the scenario:
-// - free functions are bound with binding.staticFunction on a table and
+// - free functions are bound with binding.function on a table and
 //   aliased to a global once in setup, so scripts call them as in the others;
 // - callables with state (a function object, a capturing lambda) go through
 //   registerMethod, luaembed's binding for those;
@@ -14,7 +14,6 @@
 
 #include <luaembed/Bind.hpp>
 #include <luaembed/LuaRef.hpp>
-#include <luaembed/Metatable.hpp>
 
 #include <benchmark/benchmark.h>
 
@@ -54,8 +53,7 @@ void exec(Lua::State& lua, const char* code) {
 // A free function as a global: bound on the table `bench`, then aliased.
 template <auto Fn>
 void bindGlobal(Lua::State& lua, const char* name) {
-	exec(lua, "bench = bench or {}");
-	lua.binding.staticFunction<Fn>("bench", name);
+	lua.binding.function<Fn>("bench", name);
 	exec(lua, (std::string(name) + " = bench." + name).c_str());
 }
 
@@ -71,11 +69,11 @@ void callEachIteration(benchmark::State& state, Lua::State& lua, const char* fn)
 }
 
 void registerBasic(Lua::State& lua) {
-	Lua::Metatable<Basic>::registerMetatable(lua);
-	lua.binding.constructor<Basic>("c");
-	lua.binding.method<Basic, &Basic::set>("set");
-	lua.binding.method<Basic, &Basic::get>("get");
-	lua.binding.property<Basic, &Basic::var>("var");
+	auto mt = lua.binding.type<Basic>("c");
+	mt.constructor();
+	mt.method<&Basic::set>("set");
+	mt.method<&Basic::get>("get");
+	mt.property<&Basic::var>("var");
 }
 
 #define LUAEMBED_LARGE_VARS(X)                                                                                   \
@@ -86,47 +84,47 @@ void registerBasic(Lua::State& lua) {
 	X(var45) X(var46) X(var47) X(var48) X(var49)
 
 void registerBasicLarge(Lua::State& lua) {
-	Lua::Metatable<BasicLarge>::registerMetatable(lua);
-	lua.binding.constructor<BasicLarge>("cl");
-#define LUAEMBED_LARGE_PROPERTY(name) lua.binding.property<BasicLarge, &BasicLarge::name>(#name);
+	auto mt = lua.binding.type<BasicLarge>("cl");
+	mt.constructor();
+#define LUAEMBED_LARGE_PROPERTY(name) mt.property<&BasicLarge::name>(#name);
 	LUAEMBED_LARGE_VARS(LUAEMBED_LARGE_PROPERTY)
 #undef LUAEMBED_LARGE_PROPERTY
 }
 
 void registerBasicGetterSetter(Lua::State& lua) {
-	Lua::Metatable<Basic>::registerMetatable(lua);
-	lua.binding.constructor<Basic>("c");
-	lua.binding.property<Basic, &Basic::get, &Basic::set>("val");
+	auto mt = lua.binding.type<Basic>("c");
+	mt.constructor();
+	mt.property<&Basic::get, &Basic::set>("val");
 }
 
 void registerCounter(Lua::State& lua) {
-	Lua::Metatable<Counter>::registerMetatable(lua);
-	lua.binding.constructor<Counter>("Counter");
-	lua.binding.method<Counter, &Counter::get>("get");
-	lua.binding.staticFunction<&Counter::static_add>("Counter", "static_add");
+	auto mt = lua.binding.type<Counter>("Counter");
+	mt.constructor();
+	mt.method<&Counter::get>("get");
+	mt.staticFunction<&Counter::static_add>("static_add");
 }
 
 void registerSharedObject(Lua::State& lua) {
-	Lua::Metatable<SharedObject>::registerMetatable(lua);
-	lua.binding.sharedConstructor<SharedObject>("SharedObject");
-	lua.binding.method<SharedObject, &SharedObject::get>("get");
+	auto mt = lua.binding.type<SharedObject>("SharedObject");
+	mt.sharedConstructor();
+	mt.method<&SharedObject::get>("get");
 	bindGlobal<&shared_object_return>(lua, "get_shared");
 	bindGlobal<&shared_object_get_value>(lua, "use_shared");
 }
 
 void registerComplex(Lua::State& lua) {
-	Lua::Metatable<ComplexBaseA>::registerMetatable(lua);
-	Lua::Metatable<ComplexBaseB>::registerMetatable(lua);
-	Lua::Metatable<ComplexAB>::registerMetatable(lua);
-	lua.binding.base<ComplexAB, ComplexBaseA>();
-	lua.binding.base<ComplexAB, ComplexBaseB>();
-	lua.binding.method<ComplexBaseA, &ComplexBaseA::a_func>("a_func");
-	lua.binding.property<ComplexBaseA, &ComplexBaseA::a>("a");
-	lua.binding.method<ComplexBaseB, &ComplexBaseB::b_func>("b_func");
-	lua.binding.property<ComplexBaseB, &ComplexBaseB::b>("b");
-	lua.binding.constructor<ComplexAB>("ComplexAB");
-	lua.binding.method<ComplexAB, &ComplexAB::ab_func>("ab_func");
-	lua.binding.property<ComplexAB, &ComplexAB::ab>("ab");
+	auto complexBaseAMt = lua.binding.type<ComplexBaseA>("ComplexBaseA");
+	auto complexBaseBMt = lua.binding.type<ComplexBaseB>("ComplexBaseB");
+	auto complexABMt = lua.binding.type<ComplexAB>("ComplexAB");
+	complexABMt.base<ComplexBaseA>();
+	complexABMt.base<ComplexBaseB>();
+	complexBaseAMt.method<&ComplexBaseA::a_func>("a_func");
+	complexBaseAMt.property<&ComplexBaseA::a>("a");
+	complexBaseBMt.method<&ComplexBaseB::b_func>("b_func");
+	complexBaseBMt.property<&ComplexBaseB::b>("b");
+	complexABMt.constructor();
+	complexABMt.method<&ComplexAB::ab_func>("ab_func");
+	complexABMt.property<&ComplexAB::ab>("ab");
 }
 
 void table_global_string_get_measure(benchmark::State& state) {

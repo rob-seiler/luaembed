@@ -8,7 +8,7 @@ and scripts written with LuaEmbed.
 
 | Library | Version | Builds |
 |---|---|---|
-| LuaEmbed | this branch | one (no safety switches) |
+| LuaEmbed | this repository | one (no safety switches) |
 | sol2 | v3.5.0 | `default`, `safe` (`SOL_ALL_SAFETIES_ON`) |
 | LuaBridge3 | 3.0-rc16 | `default` (stack checks on), `strict` (`LUABRIDGE_STRICT_STACK_CONVERSIONS`) |
 | LuaBridge | master `ade2853` | one |
@@ -25,8 +25,10 @@ and runs the same scripts as the others (see [CMakeLists.txt](CMakeLists.txt)).
 
 LuaEmbed uses what a user would write: `variables.read` / `write` for globals,
 `FieldProxy` paths (`lua.variables["a"]["b"]["c"]`, `ref["key"]`) for tables,
-`binding.*` for classes, `registerMethod` for callables with state, and
-`binding.staticFunction` aliased to a global for free functions.
+`binding.type<T>` for classes, `registerMethod` for callables with state, and
+`binding.function` aliased to a global for free functions.
+
+Measured times: [RESULTS.md](RESULTS.md).
 
 ## Run
 
