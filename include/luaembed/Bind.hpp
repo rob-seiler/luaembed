@@ -13,8 +13,10 @@
 #include "Table.hpp"
 #include "Basics.hpp"
 #include "Function.hpp"
+#include "StackGuard.hpp"
 #include "detail/ArgumentExtractor.hpp"
 #include "detail/CallGuard.hpp"
+#include "detail/Callable.hpp"
 #include "detail/CreateObject.hpp"
 #include "detail/Operators.hpp"
 #include "detail/Overload.hpp"
@@ -33,6 +35,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <vector>
 
@@ -103,6 +106,9 @@ void setCallMetatableOnGlobal(lua_State* L,
                               const char* tableName,
                               Basics::NativeFunction callFn);
 
+// lua_pushcclosure.
+void pushClosure(lua_State* L, Basics::NativeFunction fn, int upvalues);
+
 template <typename T, typename... Args, std::size_t... I>
 void createInUserdata(lua_State* lvm, int startIdx, std::index_sequence<I...>) {
 	constructUserData<T>(lvm, ArgumentExtractor<Args>::extract(lvm, startIdx + static_cast<int>(I))...);
@@ -128,6 +134,12 @@ struct MethodTraits<R (T::*)(Args...) const> {
 	using ReturnType = R;
 	using ArgsTuple  = std::tuple<Args...>;
 };
+
+// noexcept is part of a function's type, not of its signature.
+template <typename T, typename R, typename... Args>
+struct MethodTraits<R (T::*)(Args...) noexcept> : MethodTraits<R (T::*)(Args...)> {};
+template <typename T, typename R, typename... Args>
+struct MethodTraits<R (T::*)(Args...) const noexcept> : MethodTraits<R (T::*)(Args...) const> {};
 
 template <typename P> struct PropertyTraits;
 
@@ -424,30 +436,92 @@ struct FreeFunctionTraits<R (*)(Args...)> {
 	using ArgsTuple  = std::tuple<Args...>;
 };
 
-template <auto Fn, std::size_t... I>
-int invokeFreeFunction(lua_State* lvm, std::index_sequence<I...>) {
-	using Traits    = FreeFunctionTraits<decltype(Fn)>;
+template <typename R, typename... Args>
+struct FreeFunctionTraits<R (*)(Args...) noexcept> : FreeFunctionTraits<R (*)(Args...)> {};
+
+/// Calls @p fn, of the signature @p Traits describes, with the Lua arguments
+/// from index 1 on and pushes its result.
+template <typename Traits, typename F, std::size_t... I>
+int callWithArguments(lua_State* lvm, F& fn, std::index_sequence<I...>) {
 	using R         = typename Traits::ReturnType;
 	using ArgsTuple = typename Traits::ArgsTuple;
 
-	return callCatching(lvm, [lvm]() -> int {
-		if constexpr (std::is_void_v<R>) {
-			Fn(ArgumentExtractor<std::tuple_element_t<I, ArgsTuple>>
-				   ::extract(lvm, 1 + static_cast<int>(I))...);
-			return 0;
-		} else {
-			R result = Fn(ArgumentExtractor<std::tuple_element_t<I, ArgsTuple>>
-			                  ::extract(lvm, 1 + static_cast<int>(I))...);
-			return pushResult(lvm, std::forward<R>(result));
-		}
-	});
+	if constexpr (std::is_void_v<R>) {
+		fn(ArgumentExtractor<std::tuple_element_t<I, ArgsTuple>>
+			   ::extract(lvm, 1 + static_cast<int>(I))...);
+		return 0;
+	} else {
+		R result = fn(ArgumentExtractor<std::tuple_element_t<I, ArgsTuple>>
+		                  ::extract(lvm, 1 + static_cast<int>(I))...);
+		return pushResult(lvm, std::forward<R>(result));
+	}
 }
 
 template <auto Fn>
 int freeFunctionWrapper(lua_State* lvm) {
 	using Traits = FreeFunctionTraits<decltype(Fn)>;
-	constexpr std::size_t N = std::tuple_size_v<typename Traits::ArgsTuple>;
-	return invokeFreeFunction<Fn>(lvm, std::make_index_sequence<N>{});
+	using Indices = std::make_index_sequence<std::tuple_size_v<typename Traits::ArgsTuple>>;
+	return callCatching(lvm, [lvm]() -> int {
+		constexpr auto fn = Fn;
+		return callWithArguments<Traits>(lvm, fn, Indices{});
+	});
+}
+
+// ---- Callable objects (binding.function with a lambda) --------------------
+
+template <typename F>
+struct CallableBox : CallableHeader {
+	template <typename G>
+	explicit CallableBox(G&& f) : CallableHeader{&destroyFunction}, function(std::forward<G>(f)) {}
+	CallableBox(const CallableBox&) = delete;
+	CallableBox& operator=(const CallableBox&) = delete;
+
+	static void destroyFunction(CallableHeader* self) noexcept {
+		static_cast<CallableBox*>(self)->~CallableBox();
+	}
+
+	F function;
+};
+
+template <typename F, typename = void>
+struct CallableTraits : std::false_type {};
+template <typename F>
+struct CallableTraits<F, std::enable_if_t<std::is_pointer_v<F> && std::is_function_v<std::remove_pointer_t<F>>>>
+	: std::true_type, FreeFunctionTraits<F> {};
+template <typename F>
+struct CallableTraits<F, std::void_t<decltype(&F::operator())>>
+	: std::true_type, MethodTraits<decltype(&F::operator())> {};
+
+template <typename F>
+int callableWrapper(lua_State* lvm) {
+	using Traits = CallableTraits<F>;
+	using Indices = std::make_index_sequence<std::tuple_size_v<typename Traits::ArgsTuple>>;
+	auto* box = static_cast<CallableBox<F>*>(checkCallable(lvm));
+	return callCatching(lvm, [lvm, box]() -> int {
+		return callWithArguments<Traits>(lvm, box->function, Indices{});
+	});
+}
+
+/// Pushes a Lua function that owns @p callable.
+template <typename Callable>
+void pushCallable(lua_State* lvm, Callable&& callable) {
+	using F = std::decay_t<Callable>;
+	static_assert(CallableTraits<F>::value,
+	              "luaembed: binding.function needs a callable with one signature: a function, "
+	              "a std::function or a lambda without auto parameters");
+	if constexpr (CallableTraits<F>::value) {
+		if constexpr (std::is_pointer_v<F> || is_std_function_v<F>) {
+			if (!callable) throw std::invalid_argument("binding.function: the function is empty");
+		}
+		pushCallableMetatable(lvm);
+		{
+			StackGuard guard(lvm); // F's copy or move throws: drop the metatable
+			constructUserData<CallableBox<F>>(lvm, std::forward<Callable>(callable));
+			guard.release();
+		}
+		attachPushedMetatable(lvm);
+		pushClosure(lvm, &callableWrapper<F>, 1);
+	}
 }
 
 template <typename T, typename... A>
@@ -773,8 +847,26 @@ void Binding::enumeration(const char* name, std::initializer_list<std::pair<cons
 }
 
 template <auto... Fns>
+void Binding::function(const char* name) {
+	Basics::pushCFunction(m_state.getState(), detail::freeFunction<Fns...>());
+	Basics::setGlobal(m_state.getState(), name);
+}
+
+template <auto... Fns>
 void Binding::function(const char* table, const char* name) {
 	Basics::pushCFunction(m_state.getState(), detail::freeFunction<Fns...>());
+	detail::assignTopToTableField(m_state.getState(), table, name);
+}
+
+template <typename F, typename>
+void Binding::function(const char* name, F&& callable) {
+	detail::pushCallable(m_state.getState(), std::forward<F>(callable));
+	Basics::setGlobal(m_state.getState(), name);
+}
+
+template <typename F>
+void Binding::function(const char* table, const char* name, F&& callable) {
+	detail::pushCallable(m_state.getState(), std::forward<F>(callable));
 	detail::assignTopToTableField(m_state.getState(), table, name);
 }
 

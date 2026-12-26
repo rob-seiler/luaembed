@@ -1,3 +1,4 @@
+#include <detail/Callable.hpp>
 #include <detail/UserDataRef.hpp>
 #include <Basics.hpp>
 #include "InheritanceFields.hpp"
@@ -6,6 +7,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <new>
 #include <stdexcept>
 #include <string>
 
@@ -569,6 +571,49 @@ void setCallMetatableOnGlobal(lua_State* L,
 	lua_setfield(L, -2, "__call");
 	lua_setmetatable(L, -2); // pops metatable, attaches to table
 	lua_pop(L, 1); // pop the table
+}
+
+void pushClosure(lua_State* L, Basics::NativeFunction fn, int upvalues) {
+	lua_pushcclosure(L, fn, upvalues);
+}
+
+namespace {
+
+char kCallableKey = 0; // registry key of the callables' metatable
+
+int callableGc(lua_State* L) {
+	// Only as the finalizer of a callable (see calledAsFinalizer).
+	if (!calledAsFinalizer(L) || lua_type(L, 1) != LUA_TUSERDATA || !lua_getmetatable(L, 1)) return 0;
+	lua_rawgetp(L, LUA_REGISTRYINDEX, &kCallableKey);
+	const bool isCallable = lua_rawequal(L, -1, -2) != 0;
+	lua_pop(L, 2);
+	if (!isCallable) return 0;
+	auto* callable = static_cast<CallableHeader*>(lua_touserdata(L, 1));
+	if (callable->destroy == nullptr) return 0;
+	callable->destroy(callable);
+	// The memory stays Lua's: mark it for checkCallable.
+	new (callable) CallableHeader{nullptr};
+	return 0;
+}
+
+} // namespace
+
+void pushCallableMetatable(lua_State* L) {
+	if (lua_rawgetp(L, LUA_REGISTRYINDEX, &kCallableKey) == LUA_TTABLE) return;
+	lua_pop(L, 1);
+	lua_createtable(L, 0, 1);
+	lua_pushcfunction(L, callableGc);
+	lua_setfield(L, -2, "__gc");
+	lua_pushvalue(L, -1);
+	lua_rawsetp(L, LUA_REGISTRYINDEX, &kCallableKey);
+}
+
+CallableHeader* checkCallable(lua_State* L) {
+	auto* callable = static_cast<CallableHeader*>(lua_touserdata(L, lua_upvalueindex(1)));
+	if (callable == nullptr || callable->destroy == nullptr) {
+		luaL_error(L, "this function is no longer available (it has been destroyed)");
+	}
+	return callable;
 }
 
 } // namespace detail

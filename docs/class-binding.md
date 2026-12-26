@@ -280,7 +280,8 @@ local v = Vec.fromAngle(0)  -- Vec(1, 0)
 ```
 
 A function that belongs to no class goes into any global table with
-`lua.binding.function`, which creates the table if needed:
+`lua.binding.function`, which creates the table if needed (more on it, also
+for lambdas, in [Embedding C++ functions](embedding-functions.md)):
 
 <!-- snippet-prelude
 double clamp(double value, double low, double high);

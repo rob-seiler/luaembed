@@ -2,9 +2,33 @@
 
 Loading and executing a script doesn't provide much benefit without exposing your own functions so the Lua side can call back into the application. LuaEmbed offers several mechanisms for this — from a plain C-style callback up to lambdas with capture and bound member functions.
 
+## Functions and lambdas: `binding.function`
+
+The usual way. Parameters and results are converted and checked by the C++ signature:
+
+<!-- snippet-prelude
+double clamp(double value, double low, double high);
+-->
+```c++
+#include <luaembed/Bind.hpp>
+
+lua.binding.function<&clamp>("clamp");              // Lua: clamp(x, 0, 1)
+lua.binding.function<&clamp>("Util", "clamp");      // Lua: Util.clamp(x, 0, 1)
+
+double factor = 2.5;
+lua.binding.function("scale", [factor](double x) { return x * factor; });
+lua.binding.function("Util", "log", [](const std::string& text) { std::cout << text << '\n'; });
+```
+
+- A function known at compile time goes into the template argument, which makes the call direct. Anything else is passed as an object: a lambda, a `std::function`, a function object, a function pointer.
+- With one name the function is a global; with two it is a field of a global table, created if missing.
+- Lua owns a callable passed as an object, and with it everything it captured by value. It is destroyed once no script can call it any more, at the latest with the VM. What it captured by reference has to live at least as long.
+- The parameters must be known: a lambda with `auto` parameters does not compile.
+- A class returned by reference or pointer is copied, since Lua cannot know how long the original lives; return `std::ref(obj)` to hand out a reference.
+
 ## Plain C-style callbacks: `registerNativeFunction`
 
-For simple functions with no dependencies, the lightest option is `registerNativeFunction`. It takes the same signature as a raw `lua_CFunction`.
+For code written against the Lua C API there is `registerNativeFunction`. It takes the same signature as a raw `lua_CFunction`.
 
 ```c++
 #include <luaembed/State.hpp>
@@ -61,31 +85,19 @@ int main() {
 }
 ```
 
-## Lambdas and captures: `registerMethod`
+## Reading the arguments yourself: `registerMethod`
 
-For more flexible cases, `registerMethod` accepts a `std::function<int(State&)>`. That lets you pass lambdas with capture lists or member functions bound via `std::bind`, without writing the upvalue plumbing yourself.
+`registerMethod` takes a `std::function<int(State&)>` that reads its arguments by position. Use it where `binding.function` does not fit, for example for a variable number of arguments:
 
 ```c++
-#include <luaembed/State.hpp>
-
-int main() {
-    const char* src = R"(
-        x = score()
-        y = score()
-    )";
-
-    unsigned int value = 0;
-
-    Lua::State lua;
-    lua.registerMethod("score", [&value](Lua::State& lua) -> int {
-        return lua.setReturnValue(++value);
-    });
-    lua.loadAndExecuteScript(src);
-    return 0;
-}
+lua.registerMethod("sum", [](Lua::State& s) -> int {
+    double total = 0.0;
+    for (int i = 1; i <= s.getStackSize(); ++i) total += s.getArgument<double>(i);
+    return s.setReturnValue(total);
+});
 ```
 
-`setReturnValue` pushes its arguments onto the stack and returns the count — exactly what Lua expects as the return value of a C callback.
+`setReturnValue` pushes its arguments onto the stack and returns the count — exactly what Lua expects as the return value of a C callback. Unlike the other ways, the callback belongs to the `State` that registered it.
 
 ## Raising errors
 
@@ -214,7 +226,7 @@ Calls follow the same thread rule as the State itself: invoke the `std::function
 
 ## Several signatures under one name
 
-The callbacks above read their arguments by hand, so one function can already accept different argument types. For typed C++ functions, `binding.function` and the `method`, `staticFunction` and `constructor` of a bound class take several signatures under one Lua name; each call picks the best match by C++'s overload rules, or raises an error listing the candidates:
+A `registerMethod` callback reads its arguments by hand, so one function can already accept different argument types. For typed C++ functions, `binding.function` and the `method`, `staticFunction` and `constructor` of a bound class take several signatures under one Lua name; each call picks the best match by C++'s overload rules, or raises an error listing the candidates:
 
 <!-- snippet-prelude
 int parse(const char* text);
@@ -265,8 +277,9 @@ code in between left the stack balanced.
 
 | Method | Use when |
 |---|---|
-| `registerNativeFunction` | Function is stateless or only depends on global state |
-| `registerNativeFunctionWithUpvalues` | Function needs a fixed C++ object (passed by pointer) |
-| `registerMethod` | Function needs a lambda capture, member binding, or any `std::function` |
+| `binding.function` | The usual case: a C++ function, or a lambda with or without captures |
+| `registerMethod` | Function reads its arguments itself, e.g. a variable number of them |
+| `registerNativeFunction` | Function is written against the Lua C API |
+| `registerNativeFunctionWithUpvalues` | The same, and needs a fixed C++ object (passed by pointer) |
 | `std::function` parameter | A script passes a function for C++ to call now or later (callbacks, handlers) |
 | Overloads (`binding.function<&f, &g>`) | One Lua name for several typed C++ signatures |
