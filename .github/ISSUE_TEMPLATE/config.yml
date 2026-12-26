@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question
+    url: https://github.com/rob-seiler/luaembed/discussions
+    about: Ask how to do something, or discuss an idea.
+  - name: Security problem
+    url: https://github.com/rob-seiler/luaembed/security/advisories/new
+    about: Report a vulnerability privately.

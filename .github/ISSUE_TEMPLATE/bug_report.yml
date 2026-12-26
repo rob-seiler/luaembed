@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: What you expected and what happens instead, with the full error message.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code to reproduce it
+      description: The smallest C++ code and Lua script that show the problem.
+      render: cpp
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: LuaEmbed version or commit, Lua version, compiler, platform
+      placeholder: LuaEmbed 0.5.0, Lua 5.5, GCC 13.2, Ubuntu 24.04
+    validations:
+      required: true

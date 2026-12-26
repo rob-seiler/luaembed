@@ -273,6 +273,11 @@ Runnable end-to-end examples live in [`examples/`](examples/):
 - **Weak table helpers** — `__mode = "k"/"v"/"kv"` convenience.
 - **Coroutine recycling** via `lua_closethread` (Lua 5.4+).
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The bundled Lua is MIT as well
