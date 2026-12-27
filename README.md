@@ -258,9 +258,14 @@ Runnable end-to-end examples live in [`examples/`](examples/):
 
 ### v0.6.0 — Coroutines
 
-- **Coroutine creation / resume / yield** from C++.
-- **Memory limit with coroutines** — a refused allocation on the main thread should reach the coroutine that caused it.
-- **Yieldable native functions** via `lua_yieldk` continuations.
+Details in the [milestone](https://github.com/rob-seiler/luaembed/milestone/3).
+
+- **Everyday API without Lua's stack** — stack functions move to a place of their own.
+- **Typed handles for Lua functions**, prepared keys, and iterating tables through `LuaRef`.
+- **Coroutine creation / resume / yield** from C++, recycling included.
+- **Bound functions that yield.**
+- **`__close` for bound classes** — Lua's to-be-closed variables of C++ types.
+- **Memory limit with coroutines** — a refused allocation should reach the coroutine that caused it.
 - **Multi-threaded host access** — per-`State` lock guard and/or posting work to the thread that owns the VM.
 
 ### Later / unscheduled
@@ -268,13 +273,11 @@ Runnable end-to-end examples live in [`examples/`](examples/):
 - **Reflection-based auto-binding** (C++26, P2996).
 - **Sequence container binding** — `std::vector` / `std::array` as array-style tables.
 - **`std::variant` and `std::any` conversion.**
-- **`__close` for bound classes** — Lua 5.4+ to-be-closed variables of C++ types.
 - **Lua value pretty-printing and serialization.**
 - **Hot-reload helpers.**
 - **`luaL_Buffer` wrapper** for efficient string building from C++.
 - **Custom `package.searcher` registration** — asset-pack / network module loaders.
 - **Weak table helpers** — `__mode = "k"/"v"/"kv"` convenience.
-- **Coroutine recycling** via `lua_closethread` (Lua 5.4+).
 
 ## Contributing
 

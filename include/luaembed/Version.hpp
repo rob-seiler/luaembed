@@ -10,8 +10,8 @@
 // Macros on purpose: usable in #if, and CMake parses these lines.
 // NOLINTBEGIN(*-macro-to-enum)
 #define LUAEMBED_VERSION_MAJOR 0
-#define LUAEMBED_VERSION_MINOR 4
-#define LUAEMBED_VERSION_PATCH 2
+#define LUAEMBED_VERSION_MINOR 5
+#define LUAEMBED_VERSION_PATCH 0
 // NOLINTEND(*-macro-to-enum)
 
 struct lua_State;
