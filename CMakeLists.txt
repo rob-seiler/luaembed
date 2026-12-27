@@ -80,10 +80,12 @@ function(luaembed_require_lto)
 	endif()
 endfunction()
 
-# The single source of luaembed's version is include/luaembed/detail/ProjectVersion.hpp
-# (also read by Lua::LuaEmbedVersion); project() and the package version file
-# take it from there.
-file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/luaembed/detail/ProjectVersion.hpp
+# The single source of luaembed's version is include/luaembed/Version.hpp;
+# project() and the package version file take it from there. A change
+# reconfigures the build.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+	${CMAKE_CURRENT_SOURCE_DIR}/include/luaembed/Version.hpp)
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/luaembed/Version.hpp
 	LUAEMBED_VERSION_LINES REGEX "^#define LUAEMBED_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
 foreach(part MAJOR MINOR PATCH)
 	string(REGEX REPLACE ".*#define LUAEMBED_VERSION_${part} ([0-9]+).*" "\\1"
@@ -541,12 +543,17 @@ if(LUAEMBED_INSTALL)
 	file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/luaembedConfig.cmake
 "include(\"\${CMAKE_CURRENT_LIST_DIR}/luaembedTargets.cmake\")
 ")
-	# Lua 5.5 and 5.4 builds are not interchangeable; no SameMajorVersion
-	# statement about them, the version is luaembed's own.
+	# Before 1.0 a new minor version may break the API: find_package(luaembed
+	# 0.5) takes 0.5.x only. SameMinorVersion needs CMake 3.11; older ones
+	# write a package that matches its exact version.
+	set(LUAEMBED_PACKAGE_COMPATIBILITY SameMinorVersion)
+	if(CMAKE_VERSION VERSION_LESS 3.11)
+		set(LUAEMBED_PACKAGE_COMPATIBILITY ExactVersion)
+	endif()
 	write_basic_package_version_file(
 		${CMAKE_CURRENT_BINARY_DIR}/luaembedConfigVersion.cmake
 		VERSION ${PROJECT_VERSION}
-		COMPATIBILITY AnyNewerVersion)
+		COMPATIBILITY ${LUAEMBED_PACKAGE_COMPATIBILITY})
 	install(FILES
 		${CMAKE_CURRENT_BINARY_DIR}/luaembedConfig.cmake
 		${CMAKE_CURRENT_BINARY_DIR}/luaembedConfigVersion.cmake

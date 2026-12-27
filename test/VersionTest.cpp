@@ -33,7 +33,7 @@ TEST(VersionTest, FormatsThreeDigitComponents) {
 }
 
 TEST(VersionTest, LuaEmbedVersionMatchesProjectVersion) {
-	// CMake reads project(VERSION) from detail/ProjectVersion.hpp: both agree.
+	// CMake reads project(VERSION) from Version.hpp: both agree.
 	EXPECT_STREQ(LuaEmbedVersion.asString().data(), LUAEMBED_TEST_PROJECT_VERSION);
 }
 

@@ -5,9 +5,14 @@
 #include <cstddef>
 #include <array>
 
-// The version numbers (single source; CMakeLists.txt reads them too):
-// LUAEMBED_VERSION_MAJOR / _MINOR / _PATCH.
-#include "detail/ProjectVersion.hpp"
+// luaembed's version: the single source. CMakeLists.txt reads these three
+// lines for project(luaembed VERSION ...) and the package version file.
+// Macros on purpose: usable in #if, and CMake parses these lines.
+// NOLINTBEGIN(*-macro-to-enum)
+#define LUAEMBED_VERSION_MAJOR 0
+#define LUAEMBED_VERSION_MINOR 4
+#define LUAEMBED_VERSION_PATCH 2
+// NOLINTEND(*-macro-to-enum)
 
 struct lua_State;
 
@@ -63,8 +68,7 @@ private:
 	uint8_t m_patch;
 };
 
-// External linkage so the module surface can re-export it. The numbers come
-// from detail/ProjectVersion.hpp.
+// External linkage so the module surface can re-export it.
 inline constexpr Version LuaEmbedVersion{LUAEMBED_VERSION_MAJOR, LUAEMBED_VERSION_MINOR, LUAEMBED_VERSION_PATCH};
 
 } // namespace Lua

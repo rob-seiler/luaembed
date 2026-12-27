@@ -187,6 +187,9 @@ find_package(luaembed REQUIRED)
 target_link_libraries(app PRIVATE luaembed::luaembed)
 ```
 
+With a version, `find_package(luaembed 0.5 REQUIRED)` accepts 0.5.x only:
+before 1.0, a new minor version may change the API.
+
 Bundled Lua is the target `luaembed::lua` (subproject and installed; the
 underlying target is `luaembed_lua`), so it does not clash with a `lua` target
 of your own project.
