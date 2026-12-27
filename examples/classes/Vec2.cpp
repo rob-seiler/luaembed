@@ -2,27 +2,25 @@
 
 #include <luaembed/Bind.hpp>
 
-#include <cmath>
-#include <sstream>
+#include <algorithm>
+#include <cstdlib>
 
-double Vec2::length() const { return std::hypot(x, y); }
+int Vec2::steps() const { return std::max(std::abs(x), std::abs(y)); }
 
-Vec2 Vec2::normalized() const {
-	const double l = length();
-	return l > 0 ? Vec2(x / l, y / l) : Vec2();
+Vec2 Vec2::direction() const {
+	const auto sign = [](int v) { return (v > 0) - (v < 0); };
+	return {sign(x), sign(y)};
 }
 
 std::string Vec2::toString() const {
-	std::ostringstream out;
-	out << '(' << x << ", " << y << ')';
-	return out.str();
+	return '(' + std::to_string(x) + ", " + std::to_string(y) + ')';
 }
 
 // What scripts see of it. Operators and toString() need no line.
 void Lua::Describe<Vec2>::members(Lua::Metatable<Vec2>& mt) {
-	mt.constructor<double, double>();
+	mt.constructor<int, int>();
 	mt.property<&Vec2::x>("x");
 	mt.property<&Vec2::y>("y");
-	mt.method<&Vec2::length>("length");
-	mt.method<&Vec2::normalized>("normalized");
+	mt.method<&Vec2::steps>("steps");
+	mt.method<&Vec2::direction>("direction");
 }

@@ -17,8 +17,10 @@ void World::step() {
 	for (const auto& enemy : enemies) {
 		if (m_think) m_think(enemy, m_player);
 		enemy->pos = enemy->pos + enemy->velocity;
-		if (m_collision && (enemy->pos - m_player->pos).length() < 1.0) m_collision(enemy, m_player);
+		if (m_contact && (enemy->pos - m_player->pos).steps() <= 1) m_contact(enemy, m_player);
+		if (isOver()) return;
 	}
+	if (m_turnEnd) m_turnEnd(m_player);
 }
 
 void Lua::Describe<World>::members(Lua::Metatable<World>& mt) {
@@ -27,5 +29,7 @@ void Lua::Describe<World>::members(Lua::Metatable<World>& mt) {
 	          Lua::resolve<void(std::shared_ptr<Enemy>)>(&World::add)>("add");
 	mt.method<&World::findEnemy>("findEnemy");
 	mt.method<&World::onThink>("onThink");
-	mt.method<&World::onCollision>("onCollision");
+	mt.method<&World::onContact>("onContact");
+	mt.method<&World::onTurnEnd>("onTurnEnd");
+	mt.method<&World::finish>("finish");
 }
