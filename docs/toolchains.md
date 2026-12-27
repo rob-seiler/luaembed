@@ -18,9 +18,11 @@ anonymous namespace (`property<T, &T::x>`) external linkage: two translation
 units binding same-named anonymous-namespace classes this way get one of the
 two instantiations. Give such classes distinct names (or a named namespace).
 
-On GCC 8, link `stdc++fs` yourself. Where `std::filesystem` has no
-implementation at all (QNX 7.1), inject e.g.
-[ghc::filesystem](https://github.com/gulrak/filesystem):
+GCC 8 keeps `std::filesystem` in a separate library: link `stdc++fs`, unless
+you replace the type. Where `std::filesystem` has no implementation at all
+(QNX 7.1), replace it, e.g. by
+[ghc::filesystem](https://github.com/gulrak/filesystem); `stdc++fs` is then
+not needed:
 
 ```cmake
 add_subdirectory(luaembed)

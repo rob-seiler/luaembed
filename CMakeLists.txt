@@ -196,8 +196,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/e
 target_compile_definitions(${PROJECT_NAME} PUBLIC LUAEMBED_LUA_VERSION_NUM=${LUAEMBED_LUA_VERSION_NUM})
 
 # luaembed requires a complete C++17 standard library. Toolchains that keep
-# std::filesystem in a separate library (GCC 8: stdc++fs) link it themselves;
-# toolchains without one inject another Lua::File type (File.hpp). luaembed's
+# std::filesystem in a separate library (GCC 8: stdc++fs) link it themselves,
+# or inject another Lua::File type (File.hpp) and need no such library. luaembed's
 # own programs (tests, benchmarks, examples) link it here.
 set(LUAEMBED_OWN_PROGRAM_LIBS)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)

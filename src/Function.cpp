@@ -14,12 +14,26 @@ CallbackCall::CallbackCall(const LuaRef& fn, int numArgs, int numResults)
 	  m_top(lua_gettop(m_main)),
 	  m_numArgs(numArgs),
 	  m_numResults(numResults) {
-	if (!m_view.hasCallStackRoom(static_cast<std::size_t>(numArgs), numResults)) {
-		throw LuaException(LuaError{LuaError::Category::Runtime, LuaError::Status::StackOverflow,
-		                            "callback: stack overflow (" + std::to_string(numArgs) +
-		                                " arguments, " + std::to_string(numResults) + " results)"});
-	}
+	reserve();
 	fn.push(m_main);
+}
+
+CallbackCall::CallbackCall(const LuaRef& ref, Basics::NativeFunction fn, int numArgs, int numResults)
+	: m_main(ref.mainThread()),
+	  m_view(m_main),
+	  m_top(lua_gettop(m_main)),
+	  m_numArgs(numArgs),
+	  m_numResults(numResults) {
+	reserve();
+	lua_pushcfunction(m_main, fn);
+}
+
+void CallbackCall::reserve() {
+	if (!m_view.hasCallStackRoom(static_cast<std::size_t>(m_numArgs), m_numResults)) {
+		throw LuaException(LuaError{LuaError::Category::Runtime, LuaError::Status::StackOverflow,
+		                            "callback: stack overflow (" + std::to_string(m_numArgs) +
+		                                " arguments, " + std::to_string(m_numResults) + " results)"});
+	}
 }
 
 CallbackCall::~CallbackCall() {
@@ -52,4 +66,19 @@ void raiseNotAFunction(lua_State* L, int index) {
 }
 
 } // namespace detail
+
+std::string LuaRef::toString() const {
+	if (m_main == nullptr) return "nil";
+	// Protected also without __tostring: making the string may hit the memory limit.
+	detail::CallbackCall call(*this, [](lua_State* L) -> int {
+		luaL_tolstring(L, 1, nullptr);
+		return 1;
+	}, 1, 1);
+	push(call.state());
+	call.call();
+	std::size_t length = 0;
+	const char* text = lua_tolstring(call.state(), -1, &length);
+	return std::string(text, length);
+}
+
 } // namespace Lua
