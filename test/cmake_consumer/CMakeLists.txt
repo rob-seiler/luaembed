@@ -5,7 +5,13 @@ cmake_minimum_required(VERSION 3.10)
 project(luaembed_consumer CXX)
 
 if(MODE STREQUAL "package")
+	# Another minor version may have another API: refused.
+	find_package(luaembed 0.1 QUIET CONFIG)
+	if(luaembed_FOUND)
+		message(FATAL_ERROR "find_package(luaembed 0.1) accepted ${luaembed_VERSION}")
+	endif()
 	find_package(luaembed REQUIRED CONFIG)
+	find_package(luaembed ${luaembed_VERSION_MAJOR}.${luaembed_VERSION_MINOR} REQUIRED CONFIG)
 else()
 	# Must not collide with luaembed's Lua target.
 	add_library(lua STATIC fake_lua.cpp)
