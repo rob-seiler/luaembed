@@ -393,5 +393,89 @@ TEST_F(LuaRefTest, ThrowingReadIfMatchingLeavesTheTableOnTop) {
 	EXPECT_EQ(top(), 1);
 }
 
+TEST_F(LuaRefTest, ToStringTakesAnyValue) {
+	run(R"(
+		i = 42; f = 3.0; b = true; s = "a\0b"; t = {}; fn = print
+	)");
+	const auto text = [this](const char* name) { return lua.variables.ref(name).toString(); };
+	EXPECT_EQ(text("i"), "42");
+	EXPECT_EQ(text("f"), "3.0");
+	EXPECT_EQ(text("b"), "true");
+	EXPECT_EQ(text("s"), std::string("a\0b", 3));
+	EXPECT_EQ(text("missing"), "nil");
+	EXPECT_EQ(text("t").rfind("table: ", 0), 0u);
+	EXPECT_EQ(text("fn").rfind("function: ", 0), 0u);
+	EXPECT_EQ(LuaRef().toString(), "nil");
+	EXPECT_EQ(top(), 0);
+}
+
+TEST_F(LuaRefTest, ToStringCallsTheMetamethod) {
+	run("v = setmetatable({}, { __tostring = function() return 'custom' end })");
+	EXPECT_EQ(lua.variables.ref("v").toString(), "custom");
+	EXPECT_EQ(top(), 0);
+}
+
+TEST_F(LuaRefTest, ToStringThrowsWhenTheMetamethodFails) {
+	run(R"(
+		bad = setmetatable({}, { __tostring = function() error("broken") end })
+		wrong = setmetatable({}, { __tostring = function() return {} end })
+	)");
+	try {
+		(void)lua.variables.ref("bad").toString();
+		FAIL() << "expected a LuaException";
+	} catch (const LuaException& e) {
+		EXPECT_NE(std::string(e.what()).find("broken"), std::string::npos);
+	}
+	EXPECT_THROW((void)lua.variables.ref("wrong").toString(), LuaException);
+	EXPECT_EQ(top(), 0);
+}
+
+TEST_F(LuaRefTest, ToStringRunsUnderTheLimits) {
+	run("v = setmetatable({}, { __tostring = function() while true do end end })");
+	const LuaRef v = lua.variables.ref("v");
+	lua.limits.setInstructionBudget(100000);
+	try {
+		(void)v.toString();
+		FAIL() << "expected a LuaException";
+	} catch (const LuaException& e) {
+		EXPECT_EQ(e.error().status, LuaError::Status::BudgetExceeded);
+	}
+	EXPECT_EQ(top(), 0);
+}
+
+TEST(LuaRefToStringTest, WorksInACallbackWithoutTheBaseLibrary) {
+	State lua;
+	std::string line;
+	lua.registerMethod("print", [&line](State& s) {
+		for (int i = 1; i <= s.getStackSize(); ++i) line += s.getArgument<LuaRef>(i).toString() + ";";
+		return 0;
+	});
+	ASSERT_EQ(lua.loadAndExecuteScript("print(1, 2.5, nil, 'x', false)"), LuaError::Status::Ok);
+	EXPECT_EQ(line, "1;2.5;nil;x;false;");
+}
+
+TEST(LuaRefToStringTest, AFailureInABoundCallIsALuaErrorAgain) {
+	State lua(State::LibBase | State::LibCoroutine);
+	lua.binding.function("text", [](const LuaRef& v) { return v.toString(); });
+	ASSERT_EQ(lua.loadAndExecuteScript(R"(
+		local bad = setmetatable({}, { __tostring = function() error("broken", 0) end })
+		ok, message = pcall(text, bad)
+		inside = coroutine.wrap(function() return text(7) end)()
+	)"), LuaError::Status::Ok);
+	EXPECT_FALSE(readVar<bool>(lua, "ok"));
+	EXPECT_EQ(readVar<std::string>(lua, "message"), "broken");
+	EXPECT_EQ(readVar<std::string>(lua, "inside"), "7");
+}
+
+TEST(LuaRefToStringTest, ThrowsOnceTheStateIsGone) {
+	LuaRef ref;
+	{
+		State lua;
+		lua.variables.write("x", 1);
+		ref = lua.variables.ref("x");
+	}
+	EXPECT_THROW((void)ref.toString(), std::logic_error);
+}
+
 } // namespace
 } // namespace Lua

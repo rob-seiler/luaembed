@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -38,7 +39,8 @@ class CallbackCall; // Function.hpp
  *   destroying or resetting it does nothing.
  * - A ref to a global holds the value the global had when the ref was made;
  *   reassigning the global later does not change the ref.
- * - Every access is raw (no metamethods), as with Table.
+ * - Every access is raw (no metamethods), as with Table; only toString
+ *   calls __tostring.
  * - Not thread-safe; the same rules as for State apply.
  *
  * A default-constructed LuaRef is empty: it reads as nil and belongs to no VM.
@@ -85,6 +87,16 @@ public:
 		const StackGuard guard(state); // pops the value, also if the read throws
 		return Stack<T>::tryGet(state, -1);
 	}
+
+	/**
+	 * @brief The value as text, for any type: as Lua's tostring, whether or
+	 *        not the script has the base library. An empty LuaRef is "nil".
+	 *
+	 * __tostring is called if the value has one, protected and under the
+	 * State's limits. Throws LuaException if it fails or returns no string
+	 * (in a bound function it becomes the same Lua error again).
+	 */
+	[[nodiscard]] std::string toString() const;
 
 	/// Field @p key of the referenced table, raw. `field<T>(key)` reads it as
 	/// T (std::optional, nullopt if missing or not a T); `field(key)` returns

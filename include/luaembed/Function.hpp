@@ -32,6 +32,8 @@ public:
 	/// results. Throws std::logic_error if the VM is gone, LuaException
 	/// (StackOverflow) if the stack cannot grow.
 	CallbackCall(const LuaRef& fn, int numArgs, int numResults);
+	/// The same for a C function, in the VM of @p ref.
+	CallbackCall(const LuaRef& ref, Basics::NativeFunction fn, int numArgs, int numResults);
 	~CallbackCall();
 	CallbackCall(const CallbackCall&) = delete;
 	CallbackCall& operator=(const CallbackCall&) = delete;
@@ -47,6 +49,8 @@ public:
 	[[noreturn]] void throwResultMismatch(int position, int count, Basics::NativeFunction describer);
 
 private:
+	void reserve();
+
 	lua_State* m_main;
 	State m_view; // borrowed: callFunction, limits, traceback
 	int m_top;

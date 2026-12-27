@@ -162,6 +162,28 @@ auto title   = window.tryGet<std::string>();        // std::optional
 bool same    = (cfg == lua.variables.ref("config")); // raw equality
 ```
 
+`toString()` turns any value into text like Lua's `tostring`, also in a
+`State` without the base library. A bound class or table with `__tostring`
+decides for itself; if that fails, `Lua::LuaException` is thrown. For
+example a `print` that writes to the host's log:
+
+<!-- snippet-prelude
+#include <luaembed/LuaRef.hpp>
+#include <string>
+void writeLog(const std::string& line);
+-->
+```c++
+lua.registerMethod("print", [](Lua::State& s) {
+    std::string line;
+    for (int i = 1; i <= s.getStackSize(); ++i) {
+        if (i > 1) line += '\t';
+        line += s.getArgument<Lua::LuaRef>(i).toString();
+    }
+    writeLog(line);
+    return 0;
+});
+```
+
 `lua.newTable()` creates an anonymous table; `set` returns the ref, so a
 nested result is one expression. An empty `std::optional` leaves the field
 out, and a ref stored under two keys stays one table:
