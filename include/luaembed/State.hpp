@@ -264,6 +264,10 @@ public:
 	/**
 	 * @brief Register a C++ callable to be callable from Lua under `name`.
 	 *
+	 * For functions that read their arguments themselves, e.g. a variable
+	 * number of them. With fixed parameters, `binding.function` is simpler:
+	 * `lua.binding.function("scale", [k](double x) { return x * k; });`
+	 *
 	 * \throws std::logic_error if called on a borrowed State (one constructed
 	 *         from an existing lua_State*). The closure captures `this` and the
 	 *         callback list is instance-local, so only the State that owns the
@@ -548,6 +552,12 @@ public:
 	T* createObject(Args&&... args) {
 		return detail::createObject<T>(m_state, std::forward<Args>(args)...);
 	}
+
+	// ---- Low level: the Lua stack -------------------------------------------
+	// getType, pushGlobalToStack, setGlobalFromStack, getStackSize, popStack,
+	// getStackValue, pushToStack and getState work on Lua's stack directly, for
+	// code next to the Lua C API. Everything else is reached without it:
+	// `variables`, LuaRef, `binding` and executeFunctionReturning.
 
 	/**
 	 * @brief Get the type of a value on the stack

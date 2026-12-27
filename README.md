@@ -119,16 +119,16 @@ bindings for Lua. LuaEmbed makes different trade-offs:
 
 | ns per iteration | LuaEmbed | sol2 | sol2, all checks | LuaBridge3 |
 |---|---:|---:|---:|---:|
-| Script calls two bound methods | 193 | 371 | 670 | 275 |
-| Script calls two inherited methods | 442 | 599 | 1329 | 1218 |
-| Script reads, writes and rereads a property | 341 | 297 | 587 | 400 |
-| Script sets a property through a setter | 136 | 165 | 341 | 162 |
-| Script calls a free C++ function | 70 | 136 | 271 | 69 |
-| C++ function returns a `shared_ptr`, script calls a method | 189 | 295 | 570 | 357 |
-| Script passes a `shared_ptr` to C++ | 148 | 137 | 276 | 105 |
+| Script calls two bound methods | 190 | 371 | 670 | 275 |
+| Script calls two inherited methods | 428 | 599 | 1329 | 1218 |
+| Script reads, writes and rereads a property | 316 | 297 | 587 | 400 |
+| Script sets a property through a setter | 124 | 165 | 341 | 162 |
+| Script calls a free C++ function | 73 | 136 | 271 | 69 |
+| C++ function returns a `shared_ptr`, script calls a method | 187 | 295 | 570 | 357 |
+| Script passes a `shared_ptr` to C++ | 147 | 137 | 276 | 105 |
 | C++ calls a Lua function | 54 | 19 | 51 | 49 |
-| C++ reads a table field | 28 | 18 | 30 | 103 |
-| C++ writes a table field | 40 | 17 | 25 | 87 |
+| C++ reads a table field | 27 | 18 | 30 | 103 |
+| C++ writes a table field | 37 | 17 | 25 | 87 |
 
 GCC 15.2, Release, Lua 5.4, AMD Ryzen 7 5700U; lower is better. "All checks" is
 sol2 with `SOL_ALL_SAFETIES_ON`; LuaEmbed has no switch that turns its checks off.
@@ -229,7 +229,7 @@ std::string lua_version = Lua::Version::getLuaVersion().asString().data(); // "5
 
 ## Documentation
 
-- [Embedding C++ functions in Lua](docs/embedding-functions.md) — `registerNativeFunction`, upvalues, `registerMethod` for `std::function` callbacks and lambdas with capture, `Options` for option table arguments, Lua functions as `std::function` parameters (callbacks).
+- [Embedding C++ functions in Lua](docs/embedding-functions.md) — `binding.function` for functions and lambdas with capture, `registerMethod`, `registerNativeFunction`, `Options` for option table arguments, Lua functions as `std::function` parameters (callbacks).
 - [Reading and writing values](docs/values-and-tables.md) — `variables.read` / `variables.write`, homogeneous and generic table reads, paths into nested tables (`variables["config"]["window"]["width"].get<int>()`), `LuaRef`, preloaded scripts, `variables.withTableDo`, zero-copy `ArrayView` (and `AnyArrayView` for element types known at runtime) for large buffers.
 - [Binding C++ classes to Lua](docs/class-binding.md) — `Lua::Describe<T>` and `binding.add<T>()`, auto-detected operators, constructors, methods, properties, static fields, overloads (best match by C++ rules), enums, inheritance, ownership semantics, cross-compiler-stable metatable names.
 - [Error handling and tracebacks](docs/error-handling.md) — `LuaError`, logger/handler slots, `LuaMessage` parsing, warnings, debug hooks, opt-in stack tracebacks via `setTracebackEnabled` with per-frame access.

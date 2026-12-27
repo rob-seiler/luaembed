@@ -154,7 +154,7 @@ struct Stack<std::function<R(Args...)>> {
 	static void push(lua_State*, const U&) {
 		static_assert(detail::dependent_false_v<U>,
 		              "luaembed: a std::function cannot be pushed to Lua; register a C++ "
-		              "function with registerMethod or Bind instead");
+		              "function with binding.function instead");
 	}
 };
 

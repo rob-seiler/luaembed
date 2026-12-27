@@ -4,10 +4,6 @@
 // and scripts, written the way a luaembed user would write them.
 //
 // Where luaembed has no direct counterpart the choice is noted at the scenario:
-// - free functions are bound with binding.function on a table and
-//   aliased to a global once in setup, so scripts call them as in the others;
-// - callables with state (a function object, a capturing lambda) go through
-//   registerMethod, luaembed's binding for those;
 // - a constructor is `c()`, as in LuaBridge (sol: `c.new()`).
 
 #include "benchmark_common.hpp"
@@ -48,13 +44,6 @@ std::reference_wrapper<Basic> basic_return_ref() {
 
 void exec(Lua::State& lua, const char* code) {
 	if (lua.loadAndExecuteScript(code) != Status::Ok) throw std::runtime_error(code);
-}
-
-// A free function as a global: bound on the table `bench`, then aliased.
-template <auto Fn>
-void bindGlobal(Lua::State& lua, const char* name) {
-	lua.binding.function<Fn>("bench", name);
-	exec(lua, (std::string(name) + " = bench." + name).c_str());
 }
 
 // Calls the global Lua function @p fn every iteration, as the others do with
@@ -108,8 +97,8 @@ void registerSharedObject(Lua::State& lua) {
 	auto mt = lua.binding.type<SharedObject>("SharedObject");
 	mt.sharedConstructor();
 	mt.method<&SharedObject::get>("get");
-	bindGlobal<&shared_object_return>(lua, "get_shared");
-	bindGlobal<&shared_object_get_value>(lua, "use_shared");
+	lua.binding.function<&shared_object_return>("get_shared");
+	lua.binding.function<&shared_object_get_value>("use_shared");
 }
 
 void registerComplex(Lua::State& lua) {
@@ -199,7 +188,7 @@ void table_chained_set_measure(benchmark::State& state) {
 
 void c_function_measure(benchmark::State& state) {
 	Lua::State lua;
-	bindGlobal<&identity>(lua, "f");
+	lua.binding.function<&identity>("f");
 	exec(lua, "function invoke_f() return f(24.0) end");
 	callEachIteration(state, lua, "invoke_f");
 }
@@ -218,7 +207,7 @@ void lua_function_in_c_measure(benchmark::State& state) {
 
 void c_function_through_lua_in_c_measure(benchmark::State& state) {
 	Lua::State lua;
-	bindGlobal<&identity>(lua, "f");
+	lua.binding.function<&identity>("f");
 	const Lua::LuaRef f = lua.variables.ref("f");
 
 	double x = 0;
@@ -256,12 +245,9 @@ void userdata_variable_access_last_measure(benchmark::State& state) {
 	callEachIteration(state, lua, "access_var_last");
 }
 
-// A function object with state: registerMethod.
 void stateful_function_object_measure(benchmark::State& state) {
 	Lua::State lua;
-	lua.registerMethod("f", [fn = StatefulFunction{}](Lua::State& s) {
-		return s.setReturnValue(fn(s.getArgument<double>(1)));
-	});
+	lua.binding.function("f", StatefulFunction{});
 	const Lua::LuaRef f = lua.variables.ref("f");
 
 	double x = 0;
@@ -273,14 +259,14 @@ void stateful_function_object_measure(benchmark::State& state) {
 
 void multi_return_lua_measure(benchmark::State& state) {
 	Lua::State lua;
-	bindGlobal<&luaembed_multi_return>(lua, "f");
+	lua.binding.function<&luaembed_multi_return>("f");
 	exec(lua, "function invoke_multi() local a,b=f(24.0) return a+b end");
 	callEachIteration(state, lua, "invoke_multi");
 }
 
 void multi_return_measure(benchmark::State& state) {
 	Lua::State lua;
-	bindGlobal<&luaembed_multi_return>(lua, "f");
+	lua.binding.function<&luaembed_multi_return>("f");
 	const Lua::LuaRef f = lua.variables.ref("f");
 
 	double x = 0;
@@ -342,8 +328,8 @@ void optional_failure_measure(benchmark::State& state) {
 void return_userdata_measure(benchmark::State& state) {
 	Lua::State lua;
 	registerBasic(lua);
-	bindGlobal<&basic_return_ref>(lua, "f");
-	bindGlobal<&basic_get_var>(lua, "h");
+	lua.binding.function<&basic_return_ref>("f");
+	lua.binding.function<&basic_get_var>("h");
 	exec(lua, "function invoke_userdata() return h(f()) end");
 	callEachIteration(state, lua, "invoke_userdata");
 }
@@ -369,11 +355,10 @@ void userdata_property_setter_measure(benchmark::State& state) {
 	callEachIteration(state, lua, "write_setter");
 }
 
-// A capturing lambda: registerMethod.
 void lambda_capture_measure(benchmark::State& state) {
 	Lua::State lua;
 	const double extra = kMagicValue;
-	lua.registerMethod("f", [extra](Lua::State& s) { return s.setReturnValue(s.getArgument<double>(1) + extra); });
+	lua.binding.function("f", [extra](double value) { return value + extra; });
 	exec(lua, "function invoke_lambda() return f(24.0) end");
 	callEachIteration(state, lua, "invoke_lambda");
 }
@@ -409,7 +394,7 @@ void derived_method_call_measure(benchmark::State& state) {
 void implicit_inheritance_measure(benchmark::State& state) {
 	Lua::State lua;
 	registerComplex(lua);
-	bindGlobal<&call_a>(lua, "call_a");
+	lua.binding.function<&call_a>("call_a");
 	exec(lua, "obj = ComplexAB()\nfunction test_implicit() return call_a(obj) end");
 	callEachIteration(state, lua, "test_implicit");
 }

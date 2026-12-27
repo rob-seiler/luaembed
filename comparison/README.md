@@ -25,8 +25,8 @@ and runs the same scripts as the others (see [CMakeLists.txt](CMakeLists.txt)).
 
 LuaEmbed uses what a user would write: `variables.read` / `write` for globals,
 `FieldProxy` paths (`lua.variables["a"]["b"]["c"]`, `ref["key"]`) for tables,
-`binding.type<T>` for classes, `registerMethod` for callables with state, and
-`binding.function` aliased to a global for free functions.
+`binding.type<T>` for classes and `binding.function` for functions, lambdas and
+function objects.
 
 Measured times: [RESULTS.md](RESULTS.md).
 

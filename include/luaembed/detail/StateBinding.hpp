@@ -4,6 +4,7 @@
 #include "../Describe.hpp"
 
 #include <initializer_list>
+#include <type_traits>
 #include <utility>
 
 namespace Lua {
@@ -17,6 +18,7 @@ class State;
  *   state.binding.add<Vec, Mood>();                // by Lua::Describe<T>
  *   state.binding.type<Vec>("Vec").method<&Vec::length>("length");
  *   state.binding.function<&clamp>("Util", "clamp");
+ *   state.binding.function("scale", [k](double x) { return x * k; });
  *
  * Holds a reference to its owning State and carries no state of its own.
  * Neither copyable nor movable. Defined in <luaembed/Bind.hpp>, which code
@@ -73,15 +75,41 @@ public:
 	void enumeration(const char* name, std::initializer_list<std::pair<const char*, E>> values,
 	                 EnumCheck check = EnumCheck::Values);
 
+	/// Bind a free function as the global @p name. Several functions are
+	/// overloads (see Metatable::method).
+	template <auto... Fns>
+	void function(const char* name);
+
 	/**
-	 * @brief Bind a free function as `table.name`, for functions that belong
-	 *        to no class; the global table @p table is created if missing.
-	 *        Several functions are overloads (see Metatable::method).
+	 * @brief Bind a free function as `table.name`; the global table @p table
+	 *        is created if missing.
 	 *
 	 * @throws std::runtime_error if the global @p table is not a table.
 	 */
 	template <auto... Fns>
 	void function(const char* table, const char* name);
+
+	/**
+	 * @brief Bind a callable object as the global @p name: a lambda, with or
+	 *        without captures, a std::function, a function object.
+	 *
+	 * @code
+	 * lua.binding.function("scale", [factor](double x) { return x * factor; });
+	 * @endcode
+	 *
+	 * Arguments and results are those of its call operator, as for a free
+	 * function. Lua owns the callable (copied or moved in) and destroys it
+	 * once no script can call it any more, at the latest with the VM.
+	 *
+	 * @throws std::invalid_argument for an empty std::function or a null
+	 *         function pointer.
+	 */
+	template <typename F, typename = std::enable_if_t<!std::is_convertible_v<F, const char*>>>
+	void function(const char* name, F&& callable);
+
+	/// Bind a callable object as `table.name`.
+	template <typename F>
+	void function(const char* table, const char* name, F&& callable);
 
 private:
 	template <typename T>
