@@ -5,20 +5,21 @@
 
 #include <string>
 
+// A field of the board, or a way between two.
 struct Vec2 {
-	double x = 0;
-	double y = 0;
+	int x = 0;
+	int y = 0;
 
 	Vec2() = default;
-	Vec2(double ax, double ay) : x(ax), y(ay) {}
+	Vec2(int ax, int ay) : x(ax), y(ay) {}
 
 	Vec2 operator+(const Vec2& o) const { return {x + o.x, y + o.y}; }
 	Vec2 operator-(const Vec2& o) const { return {x - o.x, y - o.y}; }
-	Vec2 operator*(double f) const { return {x * f, y * f}; }
+	Vec2 operator*(int f) const { return {x * f, y * f}; }
 	bool operator==(const Vec2& o) const { return x == o.x && y == o.y; }
 
-	double length() const;
-	Vec2 normalized() const;
+	int steps() const;      // moves needed, diagonal ones included
+	Vec2 direction() const; // the first of them
 	std::string toString() const;
 };
 
