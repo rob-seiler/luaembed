@@ -69,6 +69,43 @@ state.registerNativeFunction("double", [](lua_State* lvm) -> int {
 Reading an optional with `variables.read` nests two optionals: the outer one
 says whether the read matched, the inner one whether the value was `nil`.
 
+## Values of several types
+
+A `std::variant` passes the value of the alternative it holds, in every place
+a value crosses the boundary: globals, table fields, arguments, results and
+properties. `std::monostate` stands for `nil`.
+
+<!-- snippet-prelude
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <variant>
+-->
+```c++
+using Setting = std::variant<bool, std::int64_t, double, std::string>;
+
+std::map<std::string, Setting> settings;
+settings["speed"] = 2.5;
+settings["mode"] = std::string("auto");
+lua.variables.writeTable("settings", settings);        // creates the table if missing
+
+std::optional<Setting> mode = lua.variables["settings"]["mode"].tryGet<Setting>();
+```
+
+Reading takes the alternative that fits the Lua value. `3` becomes the
+integral alternative and `3.0` the floating-point one, whatever their order;
+if only one of them exists, it takes both where the value fits exactly. Among
+others the first that fits wins: list a derived class before its base. If
+none fits, `tryGet` and `read` return `nullopt`, and a bound function raises
+`boolean, integer, number or string expected, got table`.
+
+Bound classes go in as `std::shared_ptr<T>` or `std::reference_wrapper<T>`.
+For data of any shape, nested tables included, use `Lua::Generic`.
+
+Write `std::string("auto")`, not `"auto"`: before GCC 10 a string literal
+assigned to a variant with a `bool` alternative becomes `true`.
+
 ## Calling Lua functions: one or several return values
 
 `executeFunctionReturning<T>` calls a global Lua function and reads its

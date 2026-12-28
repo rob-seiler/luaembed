@@ -3,6 +3,7 @@
 
 #include <lua/lua.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -91,6 +92,23 @@ bool checkBoolean(lua_State* L, int index) {
 		luaL_error(L, "boolean expected, got %s", luaL_typename(L, index));
 	}
 	return lua_toboolean(L, index) != 0;
+}
+
+void raiseNoAlternative(lua_State* L, int index, const char* const* names, int count) {
+	// Not built on the Lua stack: it could land in the slot of a missing
+	// argument. No destructors: raising may not run them.
+	std::array<char, 256> text{};
+	std::size_t used = 0;
+	const auto append = [&](const char* part) {
+		for (; *part != '\0' && used + 1 < text.size(); ++part) text[used++] = *part;
+	};
+	for (int i = 0; i < count; ++i) {
+		if (i > 0) append(i + 1 < count ? ", " : " or ");
+		append(names[i]);
+	}
+	if (index > 0) raiseArgumentType(L, index, text.data());
+	luaL_error(L, "%s expected, got %s", text.data(), luaL_typename(L, index));
+	std::abort(); // not reached: both raise
 }
 
 const char* checkString(lua_State* L, int index, std::size_t* len) {

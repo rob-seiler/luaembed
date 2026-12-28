@@ -231,6 +231,7 @@ besides numbers, booleans and bound classes:
 |---|---|
 | `std::string`, `const std::string&`, `std::string_view`, `const char*` | string |
 | `std::optional<T>` | `T` or `nil`; as a parameter, a missing argument is `nullopt` too |
+| `std::variant<...>` | the value of its alternative, see [Values of several types](values-and-tables.md#values-of-several-types) |
 | `std::tuple<...>` / `std::pair<A, B>` as a return type | multiple return values |
 
 ```c++
