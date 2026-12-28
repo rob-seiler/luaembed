@@ -28,7 +28,8 @@ exception-safe, ready for untrusted scripts.
   views over C++ buffers (`ArrayView`), Lua 5.5 external strings.
 - **Untrusted scripts.** No standard library by default; instruction budget,
   memory limit, `interrupt()` from another thread, text-only loading, a
-  restricted base library, custom and pool allocators.
+  restricted base library, custom and pool allocators. Runs with globals of
+  their own (`IsolatedRun`), which can keep chosen ones in a C++ struct.
 - **Errors.** One error type with status, message, script position and an
   opt-in traceback; logger and handler slots.
 - **Build.** CMake package and FetchContent, optional C++20 module

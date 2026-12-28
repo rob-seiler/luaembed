@@ -6,6 +6,7 @@
 // that defines Describe<T>::members, and the code that calls binding.add,
 // include <luaembed/Bind.hpp>.
 
+#include <cstddef>
 #include <string>
 #include <utility> // std::pair, the values of a described enum
 
@@ -51,6 +52,25 @@ constexpr Sig* resolve(Sig* function) noexcept {
 	return function;
 }
 
+/// A global kept in a member of a struct, see Describe and StoringIsolatedRun.
+template <typename Owner, typename F>
+struct Global {
+	const char* name;
+	F Owner::*member;
+};
+
+template <typename Owner, typename F>
+constexpr Global<Owner, F> global(const char* name, F Owner::*member) noexcept {
+	return {name, member};
+}
+
+/// How much a script may keep in one Lua::Value member of a StoringIsolatedRun.
+struct KeepLimits {
+	int         entries = 1000;      ///< table entries, nested tables included
+	int         depth = 8;           ///< levels of nested tables, at most 100
+	std::size_t stringBytes = 65536; ///< length of all strings
+};
+
 /**
  * @brief What scripts see of a class or enum: specialize it once per type,
  *        `lua.binding.add<T>()` registers the type by it.
@@ -79,6 +99,18 @@ constexpr Sig* resolve(Sig* function) noexcept {
  *     static constexpr const char* name = "Mood";
  *     static constexpr std::pair<const char*, Mood> values[] = {
  *         {"Idle", Mood::Idle}, {"Chasing", Mood::Chasing}};
+ * };
+ * @endcode
+ *
+ * A struct whose members keep globals from run to run (StoringIsolatedRun;
+ * `limits` is optional, see KeepLimits):
+ *
+ * @code
+ * template <>
+ * struct Lua::Describe<Memory> {
+ *     static constexpr auto globals = std::make_tuple(
+ *         Lua::global("parts", &Memory::parts), Lua::global("static", &Memory::script));
+ *     static constexpr Lua::KeepLimits limits{2000, 8};
  * };
  * @endcode
  *

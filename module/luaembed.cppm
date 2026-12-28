@@ -21,6 +21,7 @@ module;
 #include <luaembed/Function.hpp>
 #include <luaembed/Value.hpp>
 #include <luaembed/IsolatedRun.hpp>
+#include <luaembed/StoringIsolatedRun.hpp>
 #include <luaembed/FieldProxy.hpp>
 #include <luaembed/LuaRef.hpp>
 #include <luaembed/PoolAllocator.hpp>
@@ -50,6 +51,10 @@ using ::Lua::LuaRef;
 using ::Lua::FieldProxy;
 using ::Lua::IsolatedRun;
 using ::Lua::IsolationOptions;
+using ::Lua::StoringIsolatedRun;
+using ::Lua::Global;
+using ::Lua::global;
+using ::Lua::KeepLimits;
 
 using ::Lua::Variables;
 using ::Lua::Binding;
