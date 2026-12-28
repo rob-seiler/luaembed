@@ -4,7 +4,8 @@
 // Internal header — classifies C++ types for the push/extract dispatch.
 //
 // Several class types are *values* to Lua, not bound classes: std::string and
-// friends map to Lua strings, std::optional<T> to "T or nil", std::tuple /
+// friends map to Lua strings, std::optional<T> to "T or nil", std::variant to
+// the value of its alternative, std::tuple /
 // std::pair to multiple values. Only what is left — a class with no Lua value
 // mapping — lives in Lua as userdata with a metatable. Keeping that decision
 // in one trait stops "is a class" from silently meaning "is userdata".
@@ -21,6 +22,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace Lua {
 
@@ -39,6 +41,11 @@ template <typename T> struct is_optional : std::false_type {};
 template <typename T> struct is_optional<std::optional<T>> : std::true_type {};
 template <typename T>
 inline constexpr bool is_optional_v = is_optional<remove_cvref_t<T>>::value;
+
+template <typename T> struct is_variant : std::false_type {};
+template <typename... Ts> struct is_variant<std::variant<Ts...>> : std::true_type {};
+template <typename T>
+inline constexpr bool is_variant_v = is_variant<remove_cvref_t<T>>::value;
 
 template <typename T> struct is_tuple_like : std::false_type {};
 template <typename... Ts> struct is_tuple_like<std::tuple<Ts...>> : std::true_type {};
@@ -91,6 +98,7 @@ inline constexpr bool is_bound_class_v =
 	Basics::getTypeFor<remove_cvref_t<T>>() == Type::None &&
 	!std::is_same_v<remove_cvref_t<T>, LuaRef> &&
 	!is_optional_v<T> &&
+	!is_variant_v<T> &&
 	!is_tuple_like_v<T> &&
 	!is_smart_ptr_v<T> &&
 	!is_array_view_v<T> &&
@@ -112,7 +120,8 @@ constexpr int resultCount() noexcept {
 
 // Types that point into Lua-owned string memory instead of owning a copy.
 // Valid only while the Lua value stays on the stack — never as a value that
-// outlives a pop. Looks through std::optional and tuple/pair elements.
+// outlives a pop. Looks through std::optional, std::variant and tuple/pair
+// elements.
 template <typename T>
 struct is_borrowed_string
 	: std::bool_constant<std::is_same_v<T, std::string_view> ||
@@ -120,6 +129,9 @@ struct is_borrowed_string
 	                     std::is_same_v<T, char*>> {};
 template <typename T>
 struct is_borrowed_string<std::optional<T>> : is_borrowed_string<remove_cvref_t<T>> {};
+template <typename... Ts>
+struct is_borrowed_string<std::variant<Ts...>>
+	: std::bool_constant<(is_borrowed_string<remove_cvref_t<Ts>>::value || ...)> {};
 template <typename... Ts>
 struct is_borrowed_string<std::tuple<Ts...>>
 	: std::bool_constant<(is_borrowed_string<remove_cvref_t<Ts>>::value || ...)> {};

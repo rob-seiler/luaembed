@@ -30,6 +30,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 struct lua_State;
 
@@ -88,6 +89,15 @@ Match classMatch(lua_State* state, int index) {
 	return distance > 0 ? baseConversion(distance) : Match::None;
 }
 
+template <typename Arg>
+Match matchArgument(lua_State* state, int index, Type type);
+
+// The best rank of any alternative.
+template <typename... Ts>
+Match matchAlternatives(lua_State* state, int index, Type type, const std::variant<Ts...>*) {
+	return std::max({matchArgument<Ts>(state, index, type)...});
+}
+
 /// How the Lua value at @p index (of type @p type; None past the arguments)
 /// fits a parameter declared as @p Arg.
 template <typename Arg>
@@ -97,6 +107,11 @@ Match matchArgument(lua_State* state, int index, Type type) {
 		if (type == Type::None) return Match::Missing;
 		if (type == Type::Nil) return Match::Loose;
 		return matchArgument<typename V::value_type>(state, index, type);
+	} else if constexpr (is_variant_v<V>) {
+		return matchAlternatives(state, index, type, static_cast<const V*>(nullptr));
+	} else if constexpr (std::is_same_v<V, std::monostate>) {
+		if (type == Type::None) return Match::Missing;
+		return type == Type::Nil ? Match::Loose : Match::None;
 	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Generic>) {
 		return type == Type::None ? Match::Missing : Match::Loose;
 	} else if constexpr (std::is_same_v<V, Options>) {
@@ -150,14 +165,28 @@ bool rankCandidate(lua_State* state, int first, int nargs, Match* out, int width
 	return viable;
 }
 
+template <typename Arg>
+std::string parameterName();
+
+template <typename First, typename... Rest>
+std::string alternativeNames(const std::variant<First, Rest...>*) {
+	std::string result = parameterName<First>();
+	((result += "|" + parameterName<Rest>()), ...);
+	return result;
+}
+
 /// Lua-facing name of a parameter type: "integer", "number", "string",
 /// "boolean", "function", "table", "any", a class's metatable name; "?"
-/// marks an optional one.
+/// marks an optional one, `|` separates the alternatives of a std::variant.
 template <typename Arg>
 std::string parameterName() {
 	using V = remove_cvref_t<Arg>;
 	if constexpr (is_optional_v<V>) {
 		return parameterName<typename V::value_type>() + "?";
+	} else if constexpr (is_variant_v<V>) {
+		return alternativeNames(static_cast<const V*>(nullptr));
+	} else if constexpr (std::is_same_v<V, std::monostate>) {
+		return "nil";
 	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Generic>) {
 		return "any";
 	} else if constexpr (std::is_same_v<V, Options>) {

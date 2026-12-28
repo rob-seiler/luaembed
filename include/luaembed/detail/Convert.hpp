@@ -62,6 +62,10 @@ bool checkBoolean(lua_State* state, int index);
 /// A Lua string (numbers are not converted). @p len receives its length.
 const char* checkString(lua_State* state, int index, std::size_t* len);
 
+/// Raises "boolean, integer or string expected, got table" for the value at
+/// @p index; @p names holds @p count type names.
+[[noreturn]] void raiseNoAlternative(lua_State* state, int index, const char* const* names, int count);
+
 /// @p value as an integer of @p range: an exact integer value, in range.
 bool doubleToInteger(double value, IntegerRange range, std::int64_t& out) noexcept;
 

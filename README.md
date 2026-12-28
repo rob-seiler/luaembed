@@ -272,7 +272,6 @@ Details in the [milestone](https://github.com/rob-seiler/luaembed/milestone/3).
 
 - **Reflection-based auto-binding** (C++26, P2996).
 - **Sequence container binding** — `std::vector` / `std::array` as array-style tables.
-- **`std::variant` and `std::any` conversion.**
 - **Lua value pretty-printing and serialization.**
 - **Hot-reload helpers.**
 - **`luaL_Buffer` wrapper** for efficient string building from C++.

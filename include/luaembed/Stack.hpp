@@ -16,6 +16,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 struct lua_State;
 
@@ -388,6 +389,127 @@ private:
 	static constexpr void assertBound() {
 		static_assert(detail::is_bound_class_v<Class>,
 		              "luaembed: std::reference_wrapper<T> needs a bound class T");
+	}
+};
+
+namespace detail {
+
+template <typename T>
+struct handle_class { using type = void; };
+template <typename T>
+struct handle_class<std::shared_ptr<T>> { using type = std::remove_cv_t<T>; };
+template <typename T>
+struct handle_class<std::weak_ptr<T>> { using type = std::remove_cv_t<T>; };
+template <typename T>
+struct handle_class<std::reference_wrapper<T>> { using type = std::remove_cv_t<T>; };
+
+/// Lua-facing name of a std::variant alternative in error messages.
+template <typename T>
+const char* alternativeName() {
+	if constexpr (std::is_same_v<T, std::monostate>) {
+		return "nil";
+	} else if constexpr (std::is_same_v<T, bool>) {
+		return "boolean";
+	} else if constexpr (std::is_integral_v<T> || std::is_enum_v<T>) {
+		return "integer";
+	} else if constexpr (std::is_floating_point_v<T>) {
+		return "number";
+	} else if constexpr (Basics::getTypeFor<T>() == Type::String) {
+		return "string";
+	} else if constexpr (is_std_function_v<T>) {
+		return "function";
+	} else if constexpr (!std::is_void_v<typename handle_class<T>::type>) {
+		return metatableName<typename handle_class<T>::type>();
+	} else {
+		return "value";
+	}
+}
+
+} // namespace detail
+
+/**
+ * @brief std::variant<Ts...>: the value of the alternative it holds.
+ *
+ * push: the held alternative as its own type; std::monostate becomes nil.
+ * get / tryGet: the alternative that fits the Lua value. An integer prefers
+ *       an integral alternative and a float a floating-point one, whatever
+ *       their order; std::monostate takes nil or an absent argument; LuaRef
+ *       takes what no other alternative does. Otherwise the first one that
+ *       fits wins, so a derived class goes before its base. get raises
+ *       "boolean, integer or string expected, got table" if none fits.
+ *
+ * Bound classes as std::shared_ptr<T> or std::reference_wrapper<T>, not by
+ * value or T*.
+ */
+template <typename... Ts>
+struct Stack<std::variant<Ts...>> {
+	using Variant = std::variant<Ts...>;
+
+	static_assert(((!detail::is_bound_class_v<Ts> || std::is_same_v<Ts, std::monostate>) && ...),
+	              "luaembed: a std::variant cannot hold a bound class by value; use "
+	              "std::shared_ptr<T> or std::reference_wrapper<T>");
+	static_assert(((!std::is_pointer_v<Ts> || !detail::is_bound_class_v<std::remove_pointer_t<Ts>>) && ...),
+	              "luaembed: a std::variant cannot hold a pointer to a bound class; use "
+	              "std::shared_ptr<T> or std::reference_wrapper<T>");
+	static_assert(((!detail::is_tuple_like_v<Ts> && !detail::is_optional_v<Ts>) && ...),
+	              "luaembed: a std::variant cannot hold a std::tuple, std::pair or "
+	              "std::optional; use std::monostate for nil");
+
+	static void push(lua_State* state, const Variant& value) {
+		std::visit([state](const auto& held) {
+			using T = std::decay_t<decltype(held)>;
+			if constexpr (std::is_same_v<T, std::monostate>) {
+				Basics::pushNil(state);
+			} else {
+				Stack<T>::push(state, held);
+			}
+		}, value);
+	}
+
+	static Variant get(lua_State* state, int index) {
+		std::optional<Variant> value = tryGet(state, index);
+		if (!value) {
+			const char* const names[] = {detail::alternativeName<Ts>()...};
+			detail::raiseNoAlternative(state, index, names, static_cast<int>(sizeof...(Ts)));
+		}
+		return std::move(*value);
+	}
+
+	static std::optional<Variant> tryGet(lua_State* state, int index) {
+		std::optional<Variant> result;
+		read(state, index, true, result, std::index_sequence_for<Ts...>{});
+		if (!result) read(state, index, false, result, std::index_sequence_for<Ts...>{});
+		return result;
+	}
+
+private:
+	// The first alternative that takes the value; with @p exact only one
+	// meant for it (see the class comment).
+	template <std::size_t... I>
+	static void read(lua_State* state, int index, bool exact, std::optional<Variant>& result,
+	                 std::index_sequence<I...>) {
+		(void)(readAs<I>(state, index, exact, result) || ...);
+	}
+
+	template <std::size_t I>
+	static bool readAs(lua_State* state, int index, bool exact, std::optional<Variant>& result) {
+		using T = std::variant_alternative_t<I, Variant>;
+		if constexpr (std::is_same_v<T, std::monostate>) {
+			if (!detail::isNilOrNone(state, index)) return false;
+			result.emplace(std::in_place_index<I>);
+			return true;
+		} else {
+			if (exact) {
+				if (std::is_same_v<T, LuaRef> || detail::isNilOrNone(state, index)) return false;
+				if constexpr (Basics::getTypeFor<T>() == Type::Number) {
+					if (Basics::isInteger(state, index) == std::is_floating_point_v<T>) return false;
+				}
+			}
+			std::optional<T> value = Stack<T>::tryGet(state, index);
+			if (!value) return false;
+			result.emplace(std::in_place_index<I>, std::move(*value));
+			return true;
+		}
 	}
 };
 
