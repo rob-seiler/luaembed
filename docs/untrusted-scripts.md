@@ -304,6 +304,10 @@ auto evaluate = lua.load(script, "=evaluate");   // compiled once, kept
 }   // previous _ENV back, environment dropped, full garbage collection
 ```
 
+The environment lives as long as `run`. Several `execute` calls on one
+`IsolatedRun` share it, so a script can define a function that the host
+calls afterwards; nothing is reset between the calls.
+
 What a run sees, built anew for every run:
 
 - the state's global functions and other non-table values, copied;
@@ -336,6 +340,48 @@ Finalizers run without budget and interrupt (see
 `setmetatable` refuse a metatable with `__gc`; turn it off for trusted
 scripts that need finalizers. It covers that name only: do not hand the
 original to scripts otherwise (in a table of yours, or through `debug`).
+
+The collection walks the whole state, so it costs more the more Lua holds:
+about 2 µs on a small state, over 400 µs with 2.5 MB of tables (same
+machine). With `IsolationOptions::collectGarbage = false` the normal
+collector cleans up instead. The globals of runs stay apart; memory use
+swings higher, and C++ objects of a run are destroyed later. Finalizers, if
+allowed, may then run during a later run.
+
+A library function costs one more lookup in a run (`math` is a stand-in). In
+a loop over many values, fetch it once:
+
+```lua
+local abs = math.abs
+for i = 1, #a do sum = sum + abs(a[i] - b[i]) end
+```
+
+### Values from earlier runs
+
+If a result should depend on earlier ones, keep them in C++ and hand them to
+the run read-only. The host then decides what counts, and storing them with
+the run makes it repeatable:
+
+<!-- snippet-prelude
+#include <luaembed/ArrayView.hpp>
+#include <luaembed/IsolatedRun.hpp>
+#include <optional>
+#include <vector>
+extern Lua::LuaRef evaluate;
+-->
+```c++
+std::vector<double> recent;   // the last 20 results
+
+Lua::ArrayView<const double> view(recent);   // must live as long as the run
+Lua::IsolatedRun run(lua);
+run.environment().setField("recent", view);  // #recent, recent[i]
+std::optional<double> result = run.executeReturning<double>(evaluate);
+
+if (result) {
+    if (recent.size() == 20) recent.erase(recent.begin());
+    recent.push_back(*result);
+}
+```
 
 Not isolated: userdata and the C++ objects behind them (the host decides
 what a run may change), values the host keeps from a run as `LuaRef`, and
