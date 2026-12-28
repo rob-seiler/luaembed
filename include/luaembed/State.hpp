@@ -5,7 +5,7 @@
 #include "Table.hpp"
 #include "Registry.hpp"
 #include "ScriptError.hpp"
-#include "Generic.hpp"
+#include "Value.hpp"
 #include "Debug.hpp"
 #include "File.hpp"
 #include "LuaRef.hpp"
@@ -340,7 +340,7 @@ public:
 			// the distinction:
 			//  - RuntimeError: the key resolved but the stored value isn't a
 			//                  function (or nothing is stored under it).
-			//  - InvalidKey:   the Generic key carries an unsupported type.
+			//  - InvalidKey:   the Value key carries an unsupported type.
 			// Both are luaembed-side detections, not real pcall failures.
 			const auto status = (rc == LuaError::Status::RuntimeError)
 			    ? LuaError::Status::RegistryKeyNotFound
@@ -721,9 +721,9 @@ public:
 	 * This method returns a simple list of all values on the stack. The values
 	 * are not removed from the stack and provided in the order they are on the stack.
 	 * 
-	 * @return A list of all values on the stack (given as Generic objects)
+	 * @return A list of all values on the stack (given as Value objects)
 	*/
-	std::vector<Generic> getStack() {
+	std::vector<Value> getStack() {
 		return Debug::readStack(m_state);
 	}
 

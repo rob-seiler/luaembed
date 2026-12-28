@@ -3,7 +3,7 @@
 
 #include "Basics.hpp"
 #include "ErrorHandling.hpp"
-#include "Generic.hpp"
+#include "Value.hpp"
 #include "Table.hpp"
 #include "Stack.hpp"
 #include "File.hpp"
@@ -21,8 +21,8 @@ class Registry : public Table {
 public:
 	Registry(lua_State* L);
 
-	LuaError::Status loadScript(Generic key, const char* src, const char* chunkName = nullptr);
-	LuaError::Status loadScriptFromFile(Generic key, const File& path);
+	LuaError::Status loadScript(Value key, const char* src, const char* chunkName = nullptr);
+	LuaError::Status loadScriptFromFile(Value key, const File& path);
 
 	// Scripts live in a private table of the registry, not in the registry
 	// itself: its integer keys belong to luaL_ref (and LUA_RIDX_*), so a
@@ -44,7 +44,7 @@ public:
 		return res;
 	}
 
-	LuaError::Status getScript(Generic key);
+	LuaError::Status getScript(Value key);
 
 	template <typename T>
 	LuaError::Status getScript(T key) {

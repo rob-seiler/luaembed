@@ -53,7 +53,7 @@ struct Modules {
 	std::string describe() const { return "modules"; }
 };
 
-// station.variables: read and written by name, any other key through Generic.
+// station.variables: read and written by name, any other key through Value.
 struct Variables {
 	std::map<std::string, double> values{{"speed", 1.5}};
 	std::string lastOther;
@@ -63,7 +63,7 @@ struct Variables {
 		return it == values.end() ? std::nullopt : std::optional<double>(it->second);
 	}
 	void set(const std::string& name, double value) { values[name] = value; }
-	std::optional<std::string> other(const Generic& key) {
+	std::optional<std::string> other(const Value& key) {
 		lastOther = key.toString();
 		return "other:" + lastOther;
 	}
@@ -131,7 +131,7 @@ TEST_F(CollectionBindingTest, StringAndIntegerKeysPickTheirIndexer) {
 		assert(modules[32.0].id == "feeder")    -- integer value
 		assert(modules["missing"] == nil)
 		assert(modules[99] == nil)
-		assert(modules[1.5] == nil)              -- no integer, no Generic indexer
+		assert(modules[1.5] == nil)              -- no integer, no Value indexer
 		assert(modules[true] == nil)
 	)");
 	EXPECT_EQ(lua.getStackSize(), 0);
@@ -205,7 +205,7 @@ TEST_F(CollectionBindingTest, NewIndexerAndGenericFallback) {
 		vars["force"] = 10
 		assert(vars.speed == 2.5 and vars.force == 10)
 		assert(vars.missing == nil)                  -- string key: the string indexer only
-		assert(vars[7] == "other:7")                 -- no integer indexer: Generic
+		assert(vars[7] == "other:7")                 -- no integer indexer: Value
 		assert(vars[true] == "other:true")
 	)");
 	EXPECT_DOUBLE_EQ(vars.values["force"], 10.0);

@@ -2,7 +2,7 @@
 
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
-#include <luaembed/Generic.hpp>
+#include <luaembed/Value.hpp>
 
 #include "TestSupport.hpp"
 
@@ -198,43 +198,43 @@ TEST_F(NumberConversionTest, TableReadsCheckTheSubtype) {
 TEST_F(NumberConversionTest, GenericKeepsTheSubtype) {
 	run("t = { i = 2, f = 2.0, h = 2.5, s = 'a\\0b' }");
 	const auto map = lua.variables.readTableGeneric("t");
-	const Generic& i = map.at(Generic("i"));
-	const Generic& f = map.at(Generic("f"));
-	const Generic& h = map.at(Generic("h"));
+	const Value& i = map.at(Value("i"));
+	const Value& f = map.at(Value("f"));
+	const Value& h = map.at(Value("h"));
 	EXPECT_TRUE(i.isInteger());
 	EXPECT_TRUE(f.isDouble());
 	EXPECT_EQ(i.toString(), "2");
 	EXPECT_EQ(f.toString(), "2.0");
 	EXPECT_EQ(h.toString(), "2.5");
-	EXPECT_EQ(map.at(Generic("s")).get<std::string>(), std::string("a\0b", 3));
+	EXPECT_EQ(map.at(Value("s")).get<std::string>(), std::string("a\0b", 3));
 
 	// get converts between the subtypes when the value fits.
 	EXPECT_EQ(i.get<double>(), 2.0);
 	EXPECT_EQ(f.get<int>(), 2);
 	EXPECT_THROW((void)h.get<int>(), std::out_of_range);
-	EXPECT_THROW((void)Generic(300).get<std::int8_t>(), std::out_of_range);
-	EXPECT_THROW((void)Generic(1e300).get<float>(), std::out_of_range);
-	EXPECT_THROW((void)Generic("x").get<int>(), std::bad_variant_access);
+	EXPECT_THROW((void)Value(300).get<std::int8_t>(), std::out_of_range);
+	EXPECT_THROW((void)Value(1e300).get<float>(), std::out_of_range);
+	EXPECT_THROW((void)Value("x").get<int>(), std::bad_variant_access);
 
 	// Equal across subtypes, as in Lua; ordering is exact for large integers.
-	EXPECT_TRUE(Generic(2) == Generic(2.0));
-	EXPECT_FALSE(Generic(2) < Generic(2.0));
-	EXPECT_FALSE(Generic(2.0) < Generic(2));
+	EXPECT_TRUE(Value(2) == Value(2.0));
+	EXPECT_FALSE(Value(2) < Value(2.0));
+	EXPECT_FALSE(Value(2.0) < Value(2));
 	const std::int64_t big = (std::int64_t{1} << 53) + 1; // not representable as double
-	EXPECT_TRUE(Generic(static_cast<double>(big - 1)) < Generic(big));
-	EXPECT_FALSE(Generic(big) == Generic(static_cast<double>(big)));
+	EXPECT_TRUE(Value(static_cast<double>(big - 1)) < Value(big));
+	EXPECT_FALSE(Value(big) == Value(static_cast<double>(big)));
 
 	// nan: unequal to itself (as in Lua), ordered after every number.
-	const Generic nan(std::numeric_limits<double>::quiet_NaN());
+	const Value nan(std::numeric_limits<double>::quiet_NaN());
 	EXPECT_FALSE(nan == nan);
-	EXPECT_TRUE(Generic(1) < nan);
-	EXPECT_TRUE(Generic(1e300) < nan);
-	EXPECT_FALSE(nan < Generic(1));
+	EXPECT_TRUE(Value(1) < nan);
+	EXPECT_TRUE(Value(1e300) < nan);
+	EXPECT_FALSE(nan < Value(1));
 	EXPECT_FALSE(nan < nan);
 
 	// Pushing keeps the subtype and the full string.
 	lua.variables.withTableDo("out", [&](Table& table) {
-		table.writeGeneric({{Generic("f"), f}, {Generic("i"), i}, {Generic("s"), map.at(Generic("s"))}});
+		table.writeGeneric({{Value("f"), f}, {Value("i"), i}, {Value("s"), map.at(Value("s"))}});
 	}, true);
 	run("assert(math.type(out.f) == 'float' and math.type(out.i) == 'integer' and #out.s == 3)");
 }

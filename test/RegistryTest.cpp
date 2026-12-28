@@ -42,9 +42,9 @@ TEST_F(RegistryTest, integerKeysAreRefused) {
 	const int top = lua_gettop(m_state);
 	EXPECT_THROW(m_registry.setElement(LUA_RIDX_GLOBALS, "x"), std::invalid_argument);
 	EXPECT_THROW(m_registry.setElement(2.0, "x"), std::invalid_argument); // stored as integer 2
-	EXPECT_THROW(m_registry.setElement(Generic(2), "x"), std::invalid_argument);
+	EXPECT_THROW(m_registry.setElement(Value(2), "x"), std::invalid_argument);
 	EXPECT_THROW(m_registry.write(std::map<int, int>{{7, 1}}), std::invalid_argument);
-	EXPECT_THROW(m_registry.writeGeneric({{Generic(7), Generic(1)}}), std::invalid_argument);
+	EXPECT_THROW(m_registry.writeGeneric({{Value(7), Value(1)}}), std::invalid_argument);
 	EXPECT_EQ(lua_gettop(m_state), top);
 	EXPECT_EQ(lua_rawgeti(m_state, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS), LUA_TTABLE);
 	lua_pop(m_state, 1);
@@ -55,7 +55,7 @@ TEST_F(RegistryTest, integerKeysAreRefused) {
 TEST_F(RegistryTest, nullStringScriptKeyIsInvalid) {
 	const char* key = nullptr;
 	EXPECT_EQ(m_registry.loadScript(key, "x = 1"), LuaError::Status::InvalidKey);
-	EXPECT_EQ(m_registry.loadScript(Generic(key), "x = 1"), LuaError::Status::InvalidKey);
+	EXPECT_EQ(m_registry.loadScript(Value(key), "x = 1"), LuaError::Status::InvalidKey);
 	EXPECT_EQ(lua_gettop(m_state), 0);
 }
 
@@ -98,18 +98,18 @@ TEST_F(RegistryTest, loadScript_invalidSyntax) {
 	EXPECT_EQ(res, LuaError::Status::RuntimeError);
 }
 
-// Generic-key overloads must return InvalidKey for unsupported key types
+// Value-key overloads must return InvalidKey for unsupported key types
 // (Nil, LightUserData, Table, ...). MsgHandlerError would be a dishonest
 // classification — it means "error in the error handler", nothing about
 // keys.
 TEST_F(RegistryTest, loadScriptWithNilKeyReturnsInvalidKey) {
-	LuaError::Status res = m_registry.loadScript(Generic(nullptr), "x = 1");
+	LuaError::Status res = m_registry.loadScript(Value(nullptr), "x = 1");
 	EXPECT_EQ(res, LuaError::Status::InvalidKey);
 }
 
 TEST_F(RegistryTest, getScriptWithLightUserdataKeyReturnsInvalidKey) {
 	int dummy = 0;
-	LuaError::Status res = m_registry.getScript(Generic(static_cast<void*>(&dummy)));
+	LuaError::Status res = m_registry.getScript(Value(static_cast<void*>(&dummy)));
 	EXPECT_EQ(res, LuaError::Status::InvalidKey);
 }
 

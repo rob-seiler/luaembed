@@ -30,7 +30,7 @@ name for logging.
 `StackOverflow` means an `executeFunction*` call needs more Lua stack than
 the VM can provide for its arguments and results (the limit is
 `LUAI_MAXSTACK`, one million slots by default); nothing was called. If
-pushing an argument throws (e.g. a non-owning `shared_ptr`, a `Generic`
+pushing an argument throws (e.g. a non-owning `shared_ptr`, a `Value`
 table with a NaN key), the exception propagates and the stack is left as it
 was before the call.
 

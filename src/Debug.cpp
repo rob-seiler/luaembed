@@ -38,11 +38,11 @@ static_assert(srcSize == LUA_IDSIZE, "srcSize does not match LUA_IDSIZE");
 static_assert(sizeof(DebugInfo) <= sizeof(lua_Debug), "DebugInfo is larger than lua_Debug");
 } // namespace
 
-std::vector<Generic> Debug::readStack(lua_State* state) {
-    std::vector<Generic> stack;
+std::vector<Value> Debug::readStack(lua_State* state) {
+    std::vector<Value> stack;
     const int stackSize = lua_gettop(state);
     for (int i = 1; i <= stackSize; ++i) {
-        stack.push_back(Generic::fromStack(i, state));
+        stack.push_back(Value::fromStack(i, state));
     }
     return stack;
 }

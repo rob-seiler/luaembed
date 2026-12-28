@@ -1,7 +1,7 @@
 #ifndef LUAEMBED_DEBUG_HPP
 #define LUAEMBED_DEBUG_HPP
 
-#include "Generic.hpp"
+#include "Value.hpp"
 #include "detail/Config.hpp" // LUAEMBED_LUA_VERSION_NUM
 
 #include <cstddef>
@@ -69,7 +69,7 @@ inline constexpr int MaskCount  = 1 << static_cast<int>(EventCodes::Count);
 
 class Debug {
 public:
-	static std::vector<Generic> readStack(lua_State* state);
+	static std::vector<Value> readStack(lua_State* state);
 };
 
 } // namespace Lua

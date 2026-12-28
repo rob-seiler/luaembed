@@ -510,8 +510,8 @@ print(#modules)
 
 - The parameter type of an indexer says which keys it serves: a string type
   for string keys, an integer type for numbers with an integer value
-  (`3.0` too), `Lua::Generic` for everything else. One indexer per kind; the
-  specific one wins, the `Generic` one catches the rest. A key no indexer
+  (`3.0` too), `Lua::Value` for everything else. One indexer per kind; the
+  specific one wins, the `Value` one catches the rest. A key no indexer
   takes reads as `nil`.
 - Methods and properties come first: a method `count` hides the key
   `"count"`. Indexers are inherited like methods; `keys` and `length` belong
