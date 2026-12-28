@@ -167,7 +167,7 @@ void hideSharedMetatables(lua_State* L) {
 } // namespace
 
 IsolatedRun::IsolatedRun(State& state, const IsolationOptions& options)
-: m_state(state) {
+: m_state(state), m_collectGarbage(options.collectGarbage) {
 	lua_State* L = state.getState();
 	if (!lua_checkstack(L, 16)) throw std::runtime_error("luaembed: IsolatedRun: Lua stack overflow");
 	const int top = lua_gettop(L);
@@ -285,7 +285,7 @@ IsolatedRun::~IsolatedRun() {
 	m_environment.reset();
 	// The collector as the host had it, whatever the script did to it.
 	if (m_collectorWasRunning && lua_gc(L, LUA_GCISRUNNING) == 0) lua_gc(L, LUA_GCRESTART);
-	m_state.collectGarbage();
+	if (m_collectGarbage) m_state.collectGarbage();
 	if (!m_collectorWasRunning && lua_gc(L, LUA_GCISRUNNING) != 0) lua_gc(L, LUA_GCSTOP);
 }
 

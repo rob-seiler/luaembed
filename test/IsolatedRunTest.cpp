@@ -170,6 +170,41 @@ TEST(IsolatedRunTest, FinalizersOfARunRunBeforeTheNext) {
 	EXPECT_EQ(finalizedCount, 1);
 }
 
+TEST(IsolatedRunTest, CollectionCanBeLeftToTheCollector) {
+	State lua(State::LibBase);
+	lua.registerNativeFunction("finalized", finalized);
+	finalizedCount = 0;
+	const LuaRef chunk = compile(lua, R"(
+		seen = (seen or 0) + 1
+		collectgarbage('stop')           -- nothing is collected by chance
+		setmetatable({}, { __gc = function() finalized() end })
+		return seen
+	)");
+	IsolationOptions options;
+	options.refuseFinalizers = false; // to see when the run's objects go
+	options.collectGarbage = false;
+	{
+		IsolatedRun run(lua, options);
+		EXPECT_EQ(run.executeReturning<int>(chunk), std::optional<int>(1));
+	}
+	EXPECT_EQ(finalizedCount, 0);
+	EXPECT_NE(lua_gc(lua.getState(), LUA_GCISRUNNING), 0);
+	{
+		IsolatedRun run(lua, options);
+		EXPECT_EQ(run.executeReturning<int>(chunk), std::optional<int>(1)); // still isolated
+	}
+	lua.collectGarbage();
+	EXPECT_EQ(finalizedCount, 2);
+}
+
+TEST(IsolatedRunTest, ExecutesOfOneRunShareTheEnvironment) {
+	State lua(State::LibBase);
+	const LuaRef chunk = compile(lua, "x = (x or 0) + 1 return x");
+	IsolatedRun run(lua);
+	EXPECT_EQ(run.executeReturning<int>(chunk), std::optional<int>(1));
+	EXPECT_EQ(run.executeReturning<int>(chunk), std::optional<int>(2));
+}
+
 TEST(IsolatedRunTest, RefusesFinalizersByDefault) {
 	State lua(State::LibBase | State::LibString);
 	IsolatedRun run(lua);

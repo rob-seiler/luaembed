@@ -11,7 +11,7 @@
 
 namespace Lua {
 
-/// What an IsolatedRun's environment leaves out or refuses.
+/// How an IsolatedRun is set up and cleaned up.
 struct IsolationOptions {
 	/// Globals the run does not see. package and debug reach the real
 	/// globals (package.loaded._G); require and dofile run code outside the
@@ -25,6 +25,14 @@ struct IsolationOptions {
 	/// otherwise (a host table holding it, debug); StatePolicy::
 	/// refuseFinalizers covers the whole State.
 	bool refuseFinalizers = true;
+
+	/// The destructor runs a full garbage collection. It walks the whole
+	/// State, so its cost grows with everything Lua holds. Off, the run's
+	/// garbage is left to the normal collector: memory use swings higher
+	/// and C++ objects of the run are destroyed later. Its finalizers (if
+	/// refuseFinalizers is off) may then run during a later run. The globals
+	/// of runs stay apart either way.
+	bool collectGarbage = true;
 };
 
 /**
@@ -42,9 +50,13 @@ struct IsolationOptions {
  * The metatables of strings and io file handles are hidden from
  * getmetatable, for good (once per VM).
  *
+ * The environment lives as long as the object: several execute calls on one
+ * IsolatedRun share it, nothing is reset between them.
+ *
  * The destructor gives the chunks their previous _ENV back, drops the
  * environment and runs a full garbage collection, outside any instruction
- * budget: the finalizers of this run run there, before the next run starts.
+ * budget: the finalizers of this run run there, before the next run starts
+ * (IsolationOptions::collectGarbage turns the collection off).
  * The collector is left running or stopped as before the run. A closure
  * made in a run keeps that run's environment, also after it.
  *
@@ -97,6 +109,7 @@ private:
 	State& m_state;
 	LuaRef m_environment;
 	std::vector<std::pair<LuaRef, LuaRef>> m_chunks; // chunk, holder of its own _ENV upvalue
+	bool m_collectGarbage;
 	bool m_collectorWasRunning = true;
 };
 
