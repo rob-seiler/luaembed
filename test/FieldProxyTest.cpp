@@ -168,11 +168,11 @@ TEST_F(FieldProxyTest, RefToNilTakesTheGeneralPath) {
 // table and the key first).
 TEST_F(FieldProxyTest, ThrowingWritesKeepTheStackBalanced) {
 	run("t = {}");
-	const std::map<Generic, Generic> nanKey{{Generic(std::nan("")), Generic(1)}};
-	EXPECT_THROW(lua.variables.write("g", Generic(nanKey)), std::invalid_argument);
+	const std::map<Value, Value> nanKey{{Value(std::nan("")), Value(1)}};
+	EXPECT_THROW(lua.variables.write("g", Value(nanKey)), std::invalid_argument);
 	EXPECT_EQ(top(), 0);
-	EXPECT_THROW(lua.variables["t"]["x"] = Generic(nanKey), std::invalid_argument);
-	EXPECT_THROW(lua.variables["t"][1] = Generic(nanKey), std::invalid_argument);
+	EXPECT_THROW(lua.variables["t"]["x"] = Value(nanKey), std::invalid_argument);
+	EXPECT_THROW(lua.variables["t"][1] = Value(nanKey), std::invalid_argument);
 	EXPECT_EQ(top(), 0);
 	run("assert(g == nil and t.x == nil and t[1] == nil)");
 }

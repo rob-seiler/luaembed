@@ -54,7 +54,7 @@ Registry::Registry(lua_State* L) : Table(L, LUA_REGISTRYINDEX) {
 	m_integerKeysReserved = true;
 }
 
-LuaError::Status Registry::loadScript(Generic key, const char* src, const char* chunkName) {
+LuaError::Status Registry::loadScript(Value key, const char* src, const char* chunkName) {
 	switch (key.getType()) {
 		case Type::Boolean: return loadScript(key.get<bool>(), src, chunkName);
 		case Type::Number:
@@ -67,7 +67,7 @@ LuaError::Status Registry::loadScript(Generic key, const char* src, const char* 
 	}
 }
 
-LuaError::Status Registry::loadScriptFromFile(Generic key, const File& path) {
+LuaError::Status Registry::loadScriptFromFile(Value key, const File& path) {
 	switch (key.getType()) {
 		case Type::Boolean: return loadScriptFromFile(key.get<bool>(), path);
 		case Type::Number:
@@ -80,7 +80,7 @@ LuaError::Status Registry::loadScriptFromFile(Generic key, const File& path) {
 	}
 }
 
-LuaError::Status Registry::getScript(Generic key) {
+LuaError::Status Registry::getScript(Value key) {
 	switch (key.getType()) {
 		case Type::Boolean: return getScript(key.get<bool>());
 		case Type::Number:

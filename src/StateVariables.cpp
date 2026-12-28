@@ -3,8 +3,8 @@
 
 namespace Lua {
 
-std::map<Generic, Generic> Variables::readTableGeneric(const char* tableName) {
-	std::map<Generic, Generic> result;
+std::map<Value, Value> Variables::readTableGeneric(const char* tableName) {
+	std::map<Value, Value> result;
 	const Type t = Basics::pushGlobal(m_state, tableName);
 	DefaultStackGuard guard(m_state); // pops on every path, incl. readGeneric throwing
 	if (t == Type::Table) {

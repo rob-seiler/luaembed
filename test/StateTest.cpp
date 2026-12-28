@@ -268,16 +268,16 @@ TEST_F(StateTest, executeScriptRecordsErrorOnFailure) {
 	          std::string::npos);
 }
 
-// executeScript<Generic> must preserve Registry::getScript's status: an
+// executeScript<Value> must preserve Registry::getScript's status: an
 // unsupported key type (InvalidKey) is distinct from a missing/non-function
 // key (RegistryKeyNotFound), and the caller should see which one happened.
 TEST_F(StateTest, executeScriptWithInvalidGenericKeyPreservesStatus) {
 	State script(State::LibBase);
 	auto& errors = script.diagnostics.installLogger<MemoryLogger>();
 
-	// Generic(nullptr) constructs a Generic of Type::Nil — getScript's switch
+	// Value(nullptr) constructs a Value of Type::Nil — getScript's switch
 	// hits the default arm and returns InvalidKey.
-	const auto rc = script.executeScript(Generic(nullptr));
+	const auto rc = script.executeScript(Value(nullptr));
 	EXPECT_EQ(rc, LuaError::Status::InvalidKey)
 	    << "executeScript must not flatten InvalidKey to RegistryKeyNotFound";
 	ASSERT_FALSE(errors.entries().empty());
@@ -622,9 +622,9 @@ TEST_F(StateTest, readTableGeneric) {
 	auto map = script.variables.readTableGeneric("map");
 	EXPECT_EQ(map.size(), 3);
 
-	EXPECT_EQ(map["a"], Generic(1ll));
-	EXPECT_EQ(map["b"], Generic(std::string("two")));
-	EXPECT_EQ(map["c"], Generic(3.0));
+	EXPECT_EQ(map["a"], Value(1ll));
+	EXPECT_EQ(map["b"], Value(std::string("two")));
+	EXPECT_EQ(map["c"], Value(3.0));
 }
 
 TEST_F(StateTest, writeTable) {

@@ -38,7 +38,7 @@ namespace Lua {
 
 class LuaRef;
 class Options;
-class Generic;
+class Value;
 
 namespace detail {
 
@@ -112,7 +112,7 @@ Match matchArgument(lua_State* state, int index, Type type) {
 	} else if constexpr (std::is_same_v<V, std::monostate>) {
 		if (type == Type::None) return Match::Missing;
 		return type == Type::Nil ? Match::Loose : Match::None;
-	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Generic>) {
+	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Value>) {
 		return type == Type::None ? Match::Missing : Match::Loose;
 	} else if constexpr (std::is_same_v<V, Options>) {
 		if (type == Type::Table) return Match::Exact;
@@ -187,7 +187,7 @@ std::string parameterName() {
 		return alternativeNames(static_cast<const V*>(nullptr));
 	} else if constexpr (std::is_same_v<V, std::monostate>) {
 		return "nil";
-	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Generic>) {
+	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Value>) {
 		return "any";
 	} else if constexpr (std::is_same_v<V, Options>) {
 		return "table?";

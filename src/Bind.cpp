@@ -92,7 +92,7 @@ int callGetter(lua_State* L) {
 }
 
 // Pushes the indexer (or assigner) of the table at @p indexers for the key
-// at index 2: the one for its kind (string, integer value), else the Generic
+// at index 2: the one for its kind (string, integer value), else the Value
 // one. Returns false, nothing pushed, if there is none.
 bool pushIndexerFor(lua_State* L, int indexers) {
 	const char* kind = nullptr;

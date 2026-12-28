@@ -19,7 +19,7 @@ module;
 #include <luaembed/ErrorHandling.hpp>
 #include <luaembed/File.hpp>
 #include <luaembed/Function.hpp>
-#include <luaembed/Generic.hpp>
+#include <luaembed/Value.hpp>
 #include <luaembed/IsolatedRun.hpp>
 #include <luaembed/FieldProxy.hpp>
 #include <luaembed/LuaRef.hpp>
@@ -59,7 +59,8 @@ using ::Lua::StatePolicy;
 using ::Lua::PoolAllocator;
 
 // Value / type machinery
-using ::Lua::Generic;
+using ::Lua::Value;
+using ::Lua::Generic; // the former name of Value; removed in v0.6
 using ::Lua::Type;
 using ::Lua::toString;
 using ::Lua::Basics;

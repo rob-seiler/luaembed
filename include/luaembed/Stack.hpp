@@ -519,11 +519,11 @@ struct Stack<const std::string&> {
 	static void push(lua_State* state, const std::string& value);
 };
 
-// Specialization for Generic
-class Generic;
+// Specialization for Value
+class Value;
 template <>
-struct Stack<Generic> {
-	static void push(lua_State* state, Generic value);
+struct Stack<Value> {
+	static void push(lua_State* state, Value value);
 };
 
 //convenience functions for template deduction

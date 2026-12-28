@@ -1,4 +1,4 @@
-#include <Generic.hpp>
+#include <Value.hpp>
 
 #include <Table.hpp>
 #include <State.hpp>
@@ -46,7 +46,7 @@ int threeWay(T a, T b) {
 }
 
 // Numeric comparison of two numbers of either subtype. False if unordered (nan).
-bool compareNumbers(const Lua::Generic::Value& a, const Lua::Generic::Value& b, int& result) {
+bool compareNumbers(const Lua::Value::Variant& a, const Lua::Value::Variant& b, int& result) {
 	const auto* ai = std::get_if<int64_t>(&a);
 	const auto* bi = std::get_if<int64_t>(&b);
 	if (ai && bi) {
@@ -75,9 +75,9 @@ bool compareNumbers(const Lua::Generic::Value& a, const Lua::Generic::Value& b, 
 
 namespace Lua {
 
-Generic::Generic() : m_value(nullptr), m_type(Type::Nil) {}
+Value::Value() : m_value(nullptr), m_type(Type::Nil) {}
 
-std::string Generic::toString() const {
+std::string Value::toString() const {
 	switch (m_type) {
 		case Type::Boolean: return std::get<bool>(m_value) ? "true" : "false";
 		case Type::LightUserData: return "lightuserdata";
@@ -105,37 +105,37 @@ std::string Generic::toString() const {
 	return Lua::toString(m_type);
 }
 
-Generic Generic::fromStack(int index, State& state) {
+Value Value::fromStack(int index, State& state) {
 	return fromStack(index, state.getState());
 }
 
 namespace {
 constexpr int kMaxTableDepth = 100;
 
-Generic fromStackAt(int index, lua_State* state, int depth);
+Value fromStackAt(int index, lua_State* state, int depth);
 } // namespace
 
 namespace detail {
-std::map<Generic, Generic> readGenericTable(lua_State* state, int index, int depth) {
+std::map<Value, Value> readGenericTable(lua_State* state, int index, int depth) {
 	// Each level holds a key and a value on the Lua stack and a few C++
 	// frames: bound both (a cycle would otherwise overrun the Lua stack).
 	if (depth > kMaxTableDepth || !lua_checkstack(state, 3)) {
-		throw std::runtime_error("Lua::Generic: table nested too deeply (or cyclic)");
+		throw std::runtime_error("Lua::Value: table nested too deeply (or cyclic)");
 	}
 	const int table = lua_absindex(state, index);
 	// Drops key and value when a nested level throws. RAII, not catch and
 	// rethrow: MSVC runs catch handlers on top of the throwing frames, so a
 	// rethrow per level would multiply the stack use while unwinding.
 	StackGuard guard(state, 0);
-	std::map<Generic, Generic> result;
+	std::map<Value, Value> result;
 	lua_pushnil(state);
 	while (lua_next(state, table) != 0) {
-		// A function, userdata or thread key has no Generic form: it would
+		// A function, userdata or thread key has no Value form: it would
 		// read as nil, collide with other such keys and refuse to be written
 		// back. Skip the entry (#75).
 		const int keyType = lua_type(state, -2);
 		if (keyType != LUA_TFUNCTION && keyType != LUA_TUSERDATA && keyType != LUA_TTHREAD) {
-			Generic key = fromStackAt(-2, state, depth);
+			Value key = fromStackAt(-2, state, depth);
 			result[key] = fromStackAt(-1, state, depth);
 		}
 		lua_pop(state, 1); // the value; the key drives the next lua_next
@@ -144,13 +144,13 @@ std::map<Generic, Generic> readGenericTable(lua_State* state, int index, int dep
 }
 } // namespace detail
 
-Generic Generic::fromStack(int index, lua_State* state) {
+Value Value::fromStack(int index, lua_State* state) {
 	return fromStackAt(index, state, 0);
 }
 
 namespace {
-Generic fromStackAt(int index, lua_State* state, int depth) {
-	Generic generic;
+Value fromStackAt(int index, lua_State* state, int depth) {
+	Value generic;
 	switch (Basics::getType(state, index)) {
 		case Type::Nil: 
 			generic.set(nullptr);
@@ -188,10 +188,10 @@ Generic fromStackAt(int index, lua_State* state, int depth) {
 }
 } // namespace
 
-Generic::ErrorCode Generic::toStack(const Generic& generic, State& state) {
+Value::ErrorCode Value::toStack(const Value& generic, State& state) {
 	return toStack(generic, state.getState());
 }
-Generic::ErrorCode Generic::toStack(const Generic& generic, lua_State* state) {
+Value::ErrorCode Value::toStack(const Value& generic, lua_State* state) {
 	switch (generic.getType()) {
 		case Type::Nil:	Basics::pushNil(state);	break;
 		case Type::Boolean: Basics::pushBoolean(state, generic.get<bool>()); break;
@@ -212,9 +212,9 @@ Generic::ErrorCode Generic::toStack(const Generic& generic, lua_State* state) {
 			// A new table per level: a key and a value of each enclosing level
 			// are on the stack, so check the room for this one's.
 			if (!lua_checkstack(state, 3)) {
-				throw std::runtime_error("Lua::Generic: table nested too deeply");
+				throw std::runtime_error("Lua::Value: table nested too deeply");
 			}
-			const auto& map = std::get<std::map<Generic, Generic>>(generic.m_value);
+			const auto& map = std::get<std::map<Value, Value>>(generic.m_value);
 			lua_createtable(state, 0, static_cast<int>(map.size()));
 			StackGuard guard(state); // pops the table if writing it throws
 			Table(state, -1).writeGeneric(map);
@@ -230,13 +230,13 @@ Generic::ErrorCode Generic::toStack(const Generic& generic, lua_State* state) {
 	return ErrorCode::NoError;
 }
 
-bool Generic::isInteger() const { return std::holds_alternative<int64_t>(m_value); }
-bool Generic::isDouble() const { return std::holds_alternative<double>(m_value); }
-bool Generic::isTable() const { return std::holds_alternative<std::map<Generic, Generic>>(m_value); }
+bool Value::isInteger() const { return std::holds_alternative<int64_t>(m_value); }
+bool Value::isDouble() const { return std::holds_alternative<double>(m_value); }
+bool Value::isTable() const { return std::holds_alternative<std::map<Value, Value>>(m_value); }
 
 // Numbers compare by value across subtypes, as in Lua: 1 == 1.0, and a
-// table key read as 1 finds an entry stored as Generic(1.0).
-bool Generic::operator==(const Generic& other) const {
+// table key read as 1 finds an entry stored as Value(1.0).
+bool Value::operator==(const Value& other) const {
 	if (m_type != other.m_type) return false;
 	if (m_type == Type::Number) {
 		int result = 0;
@@ -245,14 +245,14 @@ bool Generic::operator==(const Generic& other) const {
 	return m_value == other.m_value;
 }
 
-bool Generic::operator<(const Generic& other) const {
+bool Value::operator<(const Value& other) const {
 	if (m_type != other.m_type) return m_type < other.m_type;
 	if (m_type == Type::Number) {
 		int result = 0;
 		if (compareNumbers(m_value, other.m_value, result)) return result < 0;
 		// nan is unordered; sort it after every number (nan ~ nan) so that
-		// std::map<Generic, Generic> keeps a strict weak ordering.
-		const auto isNan = [](const Value& v) {
+		// std::map<Value, Value> keeps a strict weak ordering.
+		const auto isNan = [](const Variant& v) {
 			const auto* d = std::get_if<double>(&v);
 			return d && std::isnan(*d);
 		};
@@ -261,7 +261,7 @@ bool Generic::operator<(const Generic& other) const {
 	return std::visit(Comparator{}, m_value, other.m_value);
 }
 
-Generic& Generic::operator=(const Generic& other) {
+Value& Value::operator=(const Value& other) {
 	m_value = other.m_value;
 	m_type = other.m_type;
 	return *this;

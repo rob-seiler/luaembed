@@ -17,18 +17,18 @@ Table::Table(lua_State* state, int index)
 	}
 }
 
-std::map<Generic, Generic> Table::readGeneric() {
+std::map<Value, Value> Table::readGeneric() {
 	return detail::readGenericTable(m_state, m_tableIndex);
 }
 
-void Table::writeGeneric(const std::map<Generic, Generic>& map) {
+void Table::writeGeneric(const std::map<Value, Value>& map) {
 	for (const auto& [key, value] : map) {
 		StackGuard guard(m_state, 0); // drops a pushed key if the next step throws
-		if (Generic::toStack(key, m_state) != Generic::ErrorCode::NoError) {
+		if (Value::toStack(key, m_state) != Value::ErrorCode::NoError) {
 			throw std::invalid_argument("Lua::Table: unsupported key type");
 		}
 		checkKey(m_state, -1, m_integerKeysReserved);
-		if (Generic::toStack(value, m_state) != Generic::ErrorCode::NoError) {
+		if (Value::toStack(value, m_state) != Value::ErrorCode::NoError) {
 			throw std::invalid_argument("Lua::Table: unsupported value type");
 		}
 		lua_rawset(m_state, m_tableIndex);

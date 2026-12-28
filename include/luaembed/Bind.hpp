@@ -324,9 +324,9 @@ constexpr const char* indexKindOf() {
 	} else if constexpr (std::is_integral_v<P> && !std::is_same_v<P, bool>) {
 		return "integer";
 	} else {
-		static_assert(std::is_same_v<P, Generic>,
+		static_assert(std::is_same_v<P, Value>,
 		              "luaembed: an indexer key is a std::string / std::string_view, an "
-		              "integer type or Lua::Generic");
+		              "integer type or Lua::Value");
 		return "any";
 	}
 }
@@ -334,8 +334,8 @@ constexpr const char* indexKindOf() {
 template <typename K>
 std::optional<remove_cvref_t<K>> readIndexKey(lua_State* lvm, int index) {
 	using P = remove_cvref_t<K>;
-	if constexpr (std::is_same_v<P, Generic>) {
-		return Generic::fromStack(index, lvm);
+	if constexpr (std::is_same_v<P, Value>) {
+		return Value::fromStack(index, lvm);
 	} else {
 		return Stack<P>::tryGet(lvm, index);
 	}

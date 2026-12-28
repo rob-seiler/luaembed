@@ -2,7 +2,7 @@
 #define LUAEMBED_DETAIL_STATEVARIABLES_HPP
 
 #include "../Basics.hpp"
-#include "../Generic.hpp"
+#include "../Value.hpp"
 #include "../LuaRef.hpp"
 #include "../Stack.hpp"
 #include "../StackGuard.hpp"
@@ -106,9 +106,9 @@ public:
 		Basics::setGlobalAndPop(m_state);
 	}
 
-	/// Read a global table as a Generic→Generic map (empty if not a table).
+	/// Read a global table as a Value→Value map (empty if not a table).
 	/// Entries with a function, userdata or thread key are skipped.
-	[[nodiscard]] std::map<Generic, Generic> readTableGeneric(const char* tableName);
+	[[nodiscard]] std::map<Value, Value> readTableGeneric(const char* tableName);
 
 	/// Read a global table as a Key→Value map (may throw TypeMismatchException).
 	/// Strings as std::string, as for read().

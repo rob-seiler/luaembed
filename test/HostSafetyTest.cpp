@@ -236,14 +236,14 @@ TEST(HostSafetyTest, GenericReadOfACyclicTable) {
 	          Status::Ok);
 	auto map = lua.variables.readTableGeneric("d");
 	int depth = 0;
-	for (const auto* level = &map; level->count(Generic("n")) != 0; ++depth) {
-		level = &level->at(Generic("n")).get<const std::map<Generic, Generic>&>();
+	for (const auto* level = &map; level->count(Value("n")) != 0; ++depth) {
+		level = &level->at(Value("n")).get<const std::map<Value, Value>&>();
 	}
 	EXPECT_EQ(depth, 40);
 	EXPECT_EQ(lua.getStackSize(), 0);
 }
 
-// Function, userdata and thread keys have no Generic form: those entries are
+// Function, userdata and thread keys have no Value form: those entries are
 // skipped instead of colliding as nil keys, and the copy writes back (#75).
 TEST(HostSafetyTest, GenericReadSkipsUnrepresentableKeys) {
 	State lua(State::LibBase | State::LibCoroutine);
@@ -252,19 +252,19 @@ TEST(HostSafetyTest, GenericReadSkipsUnrepresentableKeys) {
 	)"), Status::Ok);
 	const auto map = lua.variables.readTableGeneric("t");
 	ASSERT_EQ(map.size(), 2u); // a and f; f's function value reads as nil
-	EXPECT_EQ(map.at(Generic("a")), Generic(1));
-	EXPECT_EQ(map.at(Generic("f")), Generic());
-	EXPECT_NO_THROW(lua.variables.write("copy", Generic(map)));
+	EXPECT_EQ(map.at(Value("a")), Value(1));
+	EXPECT_EQ(map.at(Value("f")), Value());
+	EXPECT_NO_THROW(lua.variables.write("copy", Value(map)));
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(copy.a == 1 and copy.f == nil)"), Status::Ok);
 	EXPECT_EQ(lua.getStackSize(), 0);
 }
 
-// A Generic holding a table is pushed as a new table (nested ones too).
+// A Value holding a table is pushed as a new table (nested ones too).
 TEST(HostSafetyTest, PushingATableGenericCreatesATable) {
 	State lua(State::LibBase);
-	const std::map<Generic, Generic> inner{{Generic("x"), Generic(1)}};
-	const std::map<Generic, Generic> map{{Generic("a"), Generic(2)}, {Generic("n"), Generic(inner)}};
-	lua.variables.write("t", Generic(map));
+	const std::map<Value, Value> inner{{Value("x"), Value(1)}};
+	const std::map<Value, Value> map{{Value("a"), Value(2)}, {Value("n"), Value(inner)}};
+	lua.variables.write("t", Value(map));
 	EXPECT_EQ(lua.getStackSize(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(t.a == 2 and t.n.x == 1)"), Status::Ok);
 	EXPECT_EQ(lua.variables.readTableGeneric("t"), map);
@@ -276,8 +276,8 @@ TEST(HostSafetyTest, NilAndNaNTableKeysAreRejected) {
 	const double nan = std::nan("");
 	lua.createTable("t", [nan](Table& table) {
 		EXPECT_THROW(table.setElement(nan, 1), std::invalid_argument);
-		EXPECT_THROW(table.writeGeneric({{Generic(), Generic(1)}}), std::invalid_argument);
-		EXPECT_THROW(table.writeGeneric({{Generic(nan), Generic(1)}}), std::invalid_argument);
+		EXPECT_THROW(table.writeGeneric({{Value(), Value(1)}}), std::invalid_argument);
+		EXPECT_THROW(table.writeGeneric({{Value(nan), Value(1)}}), std::invalid_argument);
 		table.setElement("ok", 1);
 	});
 	EXPECT_EQ(lua.getStackSize(), 0);
@@ -393,10 +393,10 @@ TEST(HostSafetyTest, ThrowingArgumentPushKeepsTheStackBalanced) {
 	State lua(State::LibBase);
 	ASSERT_EQ(lua.loadAndExecuteScript("function f() end"), Status::Ok);
 	lua.pushGlobalToStack("f"); // unrelated value below the call
-	const std::map<Generic, Generic> nanKey{{Generic(std::nan("")), Generic(1)}};
-	EXPECT_THROW(lua.executeFunction("f", 1, 2, Generic(nanKey)), std::invalid_argument);
+	const std::map<Value, Value> nanKey{{Value(std::nan("")), Value(1)}};
+	EXPECT_THROW(lua.executeFunction("f", 1, 2, Value(nanKey)), std::invalid_argument);
 	EXPECT_EQ(lua.getStackSize(), 1);
-	const Generic badArgs[] = {Generic(1), Generic(nanKey)};
+	const Value badArgs[] = {Value(1), Value(nanKey)};
 	EXPECT_THROW(lua.executeFunctionWithArgsArray("f", badArgs, 2), std::invalid_argument);
 	EXPECT_EQ(lua.getStackSize(), 1);
 	lua.popStack(1);

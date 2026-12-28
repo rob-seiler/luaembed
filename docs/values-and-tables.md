@@ -101,7 +101,7 @@ none fits, `tryGet` and `read` return `nullopt`, and a bound function raises
 `boolean, integer, number or string expected, got table`.
 
 Bound classes go in as `std::shared_ptr<T>` or `std::reference_wrapper<T>`.
-For data of any shape, nested tables included, use `Lua::Generic`.
+For data of any shape, nested tables included, use `Lua::Value`.
 
 Write `std::string("auto")`, not `"auto"`: before GCC 10 a string literal
 assigned to a variant with a `bool` alternative becomes `true`.
@@ -304,14 +304,14 @@ try {
 
 ### Type-erased reads: `variables.readTableGeneric`
 
-If you want to inspect a table without committing to a value type, `variables.readTableGeneric` wraps each cell in a `Generic` that can be queried or converted to string.
+If you want to inspect a table without committing to a value type, `variables.readTableGeneric` wraps each cell in a `Value` that can be queried or converted to string.
 
 A number keeps its subtype (`isInteger()` / `isDouble()`), and `toString()`
 formats it as Lua does (`2`, `2.0`, `2.5`). `get<T>()` for an arithmetic `T`
 converts between the subtypes under the rules above and throws
 `std::out_of_range` when the value does not fit; a value that is not a number
 throws `std::bad_variant_access`. As in Lua, `2` and `2.0` compare equal, so
-they are the same key in a `std::map<Generic, Generic>`.
+they are the same key in a `std::map<Value, Value>`.
 
 Nested tables are copied up to 100 levels deep; deeper nesting, and a table
 that contains itself (`t.self = t`), throws `std::runtime_error`.
@@ -381,7 +381,7 @@ as for `Table`: a metatable a script set on `_G` or on a table is not
 consulted, so the host never runs script code it did not call itself. A nil
 or NaN key, which Lua cannot store, throws `std::invalid_argument`.
 
-A `Generic` holding a table (`variables.write("t", Lua::Generic(map))`) is
+A `Value` holding a table (`variables.write("t", Lua::Value(map))`) is
 written as a new Lua table, nested tables included.
 
 ### Trivial writes: `variables.writeTable`

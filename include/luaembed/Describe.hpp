@@ -200,9 +200,9 @@ public:
 	 *
 	 * The parameter type of Lookup selects the keys it serves: a string type
 	 * (std::string, std::string_view) for string keys, an integer type for
-	 * number keys with an integer value, Lua::Generic for every other key.
+	 * number keys with an integer value, Lua::Value for every other key.
 	 * One indexer per kind; a later one replaces an earlier. The key's Lua
-	 * type picks the specific indexer first, the Generic one otherwise; a
+	 * type picks the specific indexer first, the Value one otherwise; a
 	 * key no indexer takes, or one that does not convert, reads as nil.
 	 * The result is pushed like a method's (std::optional / nullptr: nil).
 	 *

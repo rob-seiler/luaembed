@@ -3,7 +3,7 @@
 
 #include "TypeMismatchException.hpp"
 #include "Basics.hpp"
-#include "Generic.hpp"
+#include "Value.hpp"
 #include "Stack.hpp"
 #include "StackGuard.hpp"
 #include "detail/CString.hpp"
@@ -69,7 +69,7 @@ public:
 
 	/// Copy of the table (nested tables included). Entries with a function,
 	/// userdata or thread key are skipped; such values read as nil.
-	std::map<Generic, Generic> readGeneric();
+	std::map<Value, Value> readGeneric();
 
 	template <typename Key, typename Value>
 	std::map<Key, Value> read() {
@@ -137,7 +137,7 @@ public:
 
 	/// Throws std::invalid_argument for a nil or NaN key, as setElement.
 	/// Entries written before the throw stay in the table.
-	void writeGeneric(const std::map<Generic, Generic>& map);
+	void writeGeneric(const std::map<Value, Value>& map);
 
 	/**
 	 * \brief work on the nested table with the given name
