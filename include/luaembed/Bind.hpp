@@ -10,6 +10,7 @@
 // to work (this header includes it).
 
 #include "State.hpp"
+#include "Arguments.hpp"
 #include "Table.hpp"
 #include "Basics.hpp"
 #include "Function.hpp"
@@ -111,11 +112,15 @@ void pushClosure(lua_State* L, Basics::NativeFunction fn, int upvalues);
 
 template <typename T, typename... Args, std::size_t... I>
 void createInUserdata(lua_State* lvm, int startIdx, std::index_sequence<I...>) {
+	static_assert(!has_arguments_v<std::tuple<Args...>>,
+	              "luaembed: a constructor cannot take Lua::Arguments; bind a static function");
 	constructUserData<T>(lvm, ArgumentExtractor<Args>::extract(lvm, startIdx + static_cast<int>(I))...);
 }
 
 template <typename T, typename... Args, std::size_t... I>
 std::shared_ptr<T> makeSharedFromStack(lua_State* lvm, int startIdx, std::index_sequence<I...>) {
+	static_assert(!has_arguments_v<std::tuple<Args...>>,
+	              "luaembed: a constructor cannot take Lua::Arguments; bind a static function");
 	return std::make_shared<T>(ArgumentExtractor<Args>::extract(lvm, startIdx + static_cast<int>(I))...);
 }
 
@@ -155,6 +160,8 @@ int invokeMethod(lua_State* lvm, std::index_sequence<I...>) {
 	using T         = typename Traits::ClassType;
 	using R         = typename Traits::ReturnType;
 	using ArgsTuple = typename Traits::ArgsTuple;
+	static_assert(argumentsOnlyLast<ArgsTuple>(std::index_sequence<I...>{}),
+	              "luaembed: Lua::Arguments has to be the last parameter");
 
 	return callCatching(lvm, [lvm]() -> int {
 		T* self = checkUserData<T>(lvm, 1);
@@ -445,6 +452,8 @@ template <typename Traits, typename F, std::size_t... I>
 int callWithArguments(lua_State* lvm, F& fn, std::index_sequence<I...>) {
 	using R         = typename Traits::ReturnType;
 	using ArgsTuple = typename Traits::ArgsTuple;
+	static_assert(argumentsOnlyLast<ArgsTuple>(std::index_sequence<I...>{}),
+	              "luaembed: Lua::Arguments has to be the last parameter");
 
 	if constexpr (std::is_void_v<R>) {
 		fn(ArgumentExtractor<std::tuple_element_t<I, ArgsTuple>>

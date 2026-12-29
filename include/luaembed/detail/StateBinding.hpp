@@ -98,7 +98,8 @@ public:
 	 * @endcode
 	 *
 	 * Arguments and results are those of its call operator, as for a free
-	 * function. Lua owns the callable (copied or moved in) and destroys it
+	 * function; a last parameter Lua::Arguments takes any number of further
+	 * arguments. Lua owns the callable (copied or moved in) and destroys it
 	 * once no script can call it any more, at the latest with the VM.
 	 *
 	 * @throws std::invalid_argument for an empty std::function or a null

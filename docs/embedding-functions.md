@@ -26,6 +26,40 @@ lua.binding.function("Util", "log", [](const std::string& text) { std::cout << t
 - The parameters must be known: a lambda with `auto` parameters does not compile.
 - A class returned by reference or pointer is copied, since Lua cannot know how long the original lives; return `std::ref(obj)` to hand out a reference.
 
+## Any number of arguments: `Lua::Arguments`
+
+A last parameter of type `Lua::Arguments` takes all arguments that are left, however many the script passes. It works in functions, lambdas, methods and static functions, not in constructors:
+
+<!-- snippet-prelude
+#include <iostream>
+#include <string>
+-->
+```c++
+#include <luaembed/Bind.hpp>
+
+lua.binding.function("sum", [](Lua::Arguments args) {
+    double total = 0.0;
+    for (int i = 1; i <= args.size(); ++i) total += args.get<double>(i);
+    return total;
+});
+
+lua.binding.function("log", [](const std::string& level, Lua::Arguments rest) {
+    std::cout << '[' << level << ']';
+    for (const Lua::LuaRef& value : rest) std::cout << ' ' << value.toString();
+    std::cout << '\n';
+});
+```
+
+```lua
+sum(1, 2, 3.5)                  -- 6.5
+log("info", "position", 42, nil)  -- [info] position 42 nil
+```
+
+- `args.get<T>(i)` reads argument `i` as a parameter of type `T` would be read, with the same errors: `bad argument #2 to 'sum' (number expected, got string)`. Indices count from 1, as in Lua, and start at the first argument the parameter takes; the error names the position in the whole call.
+- `args[i]`, and iterating, give a `Lua::LuaRef` to a value of any type. `args.get<std::variant<...>>(i)` reads one of several types.
+- `size()` counts every argument passed, `nil` included. Reading past the last one is an error; `args.get<std::optional<T>>(i)` gives `std::nullopt`, `args[i]` is nil.
+- `Lua::Arguments` refers to Lua's stack: use it only during the call, like a `std::string_view` parameter. Keep a `LuaRef` or a read value instead.
+
 ## Plain C-style callbacks: `registerNativeFunction`
 
 For code written against the Lua C API there is `registerNativeFunction`. It takes the same signature as a raw `lua_CFunction`.
@@ -87,13 +121,14 @@ int main() {
 
 ## Reading the arguments yourself: `registerMethod`
 
-`registerMethod` takes a `std::function<int(State&)>` that reads its arguments by position. Use it where `binding.function` does not fit, for example for a variable number of arguments:
+`registerMethod` takes a `std::function<int(State&)>` that reads its arguments by position. For a variable number of arguments, [`Lua::Arguments`](#any-number-of-arguments-luaarguments) is the simpler way. Use `registerMethod` for a number of results known only at run time:
 
 ```c++
-lua.registerMethod("sum", [](Lua::State& s) -> int {
-    double total = 0.0;
-    for (int i = 1; i <= s.getStackSize(); ++i) total += s.getArgument<double>(i);
-    return s.setReturnValue(total);
+lua.registerMethod("countTo", [](Lua::State& s) -> int {
+    const int last = s.getArgument<int>(1);
+    int results = 0;
+    for (int i = 1; i <= last; ++i) results += s.setReturnValue(i);
+    return results;
 });
 ```
 
@@ -278,7 +313,8 @@ code in between left the stack balanced.
 | Method | Use when |
 |---|---|
 | `binding.function` | The usual case: a C++ function, or a lambda with or without captures |
-| `registerMethod` | Function reads its arguments itself, e.g. a variable number of them |
+| `Lua::Arguments` parameter | The same, with any number of arguments |
+| `registerMethod` | Function works with positions itself, e.g. to return a variable number of results |
 | `registerNativeFunction` | Function is written against the Lua C API |
 | `registerNativeFunctionWithUpvalues` | The same, and needs a fixed C++ object (passed by pointer) |
 | `std::function` parameter | A script passes a function for C++ to call now or later (callbacks, handlers) |
