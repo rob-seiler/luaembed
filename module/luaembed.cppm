@@ -65,7 +65,6 @@ using ::Lua::PoolAllocator;
 
 // Value / type machinery
 using ::Lua::Value;
-using ::Lua::Generic; // the former name of Value; removed in v0.6
 using ::Lua::Type;
 using ::Lua::toString;
 using ::Lua::Basics;

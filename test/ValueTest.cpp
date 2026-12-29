@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 #include <string>
-#include <type_traits>
 
 #include <luaembed/Value.hpp>
 #include <luaembed/State.hpp>
@@ -11,8 +10,6 @@ namespace Lua {
 
 class ValueTest : public ::testing::Test {
 };
-
-static_assert(std::is_same_v<Generic, Value>); // the former name, until v0.6
 
 TEST_F(ValueTest, ctor) {
     Value generic;
