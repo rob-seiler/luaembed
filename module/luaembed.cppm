@@ -12,6 +12,7 @@
 module;
 
 #include <luaembed/ArrayView.hpp>
+#include <luaembed/Arguments.hpp>
 #include <luaembed/Options.hpp>
 #include <luaembed/Basics.hpp>
 #include <luaembed/Bind.hpp>
@@ -83,6 +84,7 @@ using ::Lua::ArrayView;
 using ::Lua::AnyArrayView;
 using ::Lua::ElementType;
 using ::Lua::Options;
+using ::Lua::Arguments;
 using ::Lua::Args;
 using ::Lua::resolve;
 

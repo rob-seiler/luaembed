@@ -349,7 +349,10 @@ if(LUAEMBED_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/extern/googletest
 		"kept_pointer|KeptGlobal|LUAEMBED_MEMBER_TYPE=const char*|needs a member that owns its value"
 		"kept_function|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::function<void()>|needs a member that owns its value"
 		"kept_nested_value|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::optional<Lua::Value>|needs a member that owns its value"
-		"kept_control|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::string|")
+		"kept_control|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::string|"
+		"arguments_not_last|Arguments|LUAEMBED_CASE=NOT_LAST|has to be the last parameter"
+		"arguments_constructor|Arguments|LUAEMBED_CASE=CONSTRUCTOR|a constructor cannot take Lua::Arguments"
+		"arguments_control|Arguments|LUAEMBED_CASE=CONTROL|")
 	foreach(variant ${LUAEMBED_COMPILE_FAIL_VARIANTS})
 		string(REPLACE "|" ";" parts "${variant}")
 		list(GET parts 0 cf_name)

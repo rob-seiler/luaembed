@@ -31,6 +31,7 @@ class Value;
 template <typename T> class ArrayView;
 class AnyArrayView;
 class Options;
+class Arguments;
 
 namespace detail {
 
@@ -104,7 +105,23 @@ inline constexpr bool is_bound_class_v =
 	!is_array_view_v<T> &&
 	!is_std_function_v<T> &&
 	!std::is_same_v<remove_cvref_t<T>, Options> &&
+	!std::is_same_v<remove_cvref_t<T>, Arguments> &&
 	!std::is_same_v<remove_cvref_t<T>, Value>;
+
+template <typename Params> struct has_arguments : std::false_type {};
+template <typename... A>
+struct has_arguments<std::tuple<A...>>
+	: std::bool_constant<(std::is_same_v<remove_cvref_t<A>, Arguments> || ...)> {};
+/// Whether a parameter list (a std::tuple) contains a Lua::Arguments.
+template <typename Params>
+inline constexpr bool has_arguments_v = has_arguments<Params>::value;
+
+/// A Lua::Arguments parameter takes all arguments left: only the last one can.
+template <typename Params, std::size_t... I>
+constexpr bool argumentsOnlyLast(std::index_sequence<I...>) noexcept {
+	return ((I + 1 == sizeof...(I) ||
+	         !std::is_same_v<remove_cvref_t<std::tuple_element_t<I, Params>>, Arguments>) && ...);
+}
 
 /// Number of Lua values a C++ result occupies on the stack.
 template <typename T>

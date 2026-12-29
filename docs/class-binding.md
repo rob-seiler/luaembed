@@ -344,7 +344,8 @@ Functions with different names need no `Lua::resolve`: `mt.method<&Vec2::scaleBy
 | exact | an integer for an integral (or enum) parameter, a float for `float` / `double`, a string, a boolean, a function, an object of exactly the parameter's class |
 | conversion | an integer-valued float for an integral parameter (`2.0` for `int`), an integer for `float` / `double`, an object of a class derived from the parameter's (see [Inheritance](#inheritance)) |
 | loose | nil for a `std::optional` or `Lua::Options` parameter; any value for a `Lua::LuaRef` parameter |
-| missing | not given, for a trailing `std::optional` parameter |
+| any | taken by a `Lua::Arguments` parameter, like C++'s `...` |
+| missing | not given, for a trailing `std::optional` or `Lua::Arguments` parameter |
 
 A candidate wins if it fits every argument at least as well as each other candidate, and one argument better (C++'s rule). With `f(int)` and `f(double)`, `f(1)` calls `f(int)` and `f(1.5)` calls `f(double)`; with `g(const Shape&)` and `g(const Circle&)`, a `Circle` calls the second. Among base classes the nearer one wins: for `Ring : Circle`, a `Ring` also calls `g(const Circle&)`. A candidate that needs no argument where none is given beats one with a missing optional parameter: `h(1)` calls `h(int)` rather than `h(int, std::optional<int>)`. A candidate with fewer parameters than arguments is not viable (a single registration still ignores extra arguments).
 

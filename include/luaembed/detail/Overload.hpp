@@ -36,6 +36,7 @@ struct lua_State;
 
 namespace Lua {
 
+class Arguments;
 class LuaRef;
 class Options;
 class Value;
@@ -46,7 +47,8 @@ namespace detail {
 enum class Match : std::uint8_t {
 	None       = 0,   ///< not viable
 	Missing    = 1,   ///< no argument for an optional parameter
-	Loose      = 2,   ///< nil for std::optional / Options, any value for LuaRef
+	Variadic   = 2,   ///< any argument taken by a Lua::Arguments parameter
+	Loose      = 3,   ///< nil for std::optional / Options, any value for LuaRef
 	Conversion = 100, ///< lossless conversion: 2.0 to int, 2 to double, derived to direct base
 	Exact      = 200, ///< exact Lua type: integer to integral, float to floating, exact class
 	Absent     = 201, ///< the candidate has no parameter here and no argument was given
@@ -103,7 +105,9 @@ Match matchAlternatives(lua_State* state, int index, Type type, const std::varia
 template <typename Arg>
 Match matchArgument(lua_State* state, int index, Type type) {
 	using V = remove_cvref_t<Arg>;
-	if constexpr (is_optional_v<V>) {
+	if constexpr (std::is_same_v<V, Arguments>) {
+		return type == Type::None ? Match::Missing : Match::Variadic;
+	} else if constexpr (is_optional_v<V>) {
 		if (type == Type::None) return Match::Missing;
 		if (type == Type::Nil) return Match::Loose;
 		return matchArgument<typename V::value_type>(state, index, type);
@@ -150,18 +154,26 @@ Match matchArgument(lua_State* state, int index, Type type) {
 }
 
 /// Ranks the arguments from @p first on against @p Params; false if not
-/// viable. Fills @p out[0 .. width).
+/// viable. Fills @p out[0 .. width). A Lua::Arguments parameter, always the
+/// last one, covers every position from its own on.
 template <typename Params, std::size_t... I>
 bool rankCandidate(lua_State* state, int first, int nargs, Match* out, int width, std::index_sequence<I...>) {
+	constexpr bool variadic = has_arguments_v<Params>;
 	constexpr int count = static_cast<int>(sizeof...(I));
-	if (nargs > count) return false; // more arguments than parameters
+	if (!variadic && nargs > count) return false; // more arguments than parameters
 	bool viable = true;
 	((out[I] = matchArgument<std::tuple_element_t<I, Params>>(
 	      state, first + static_cast<int>(I),
 	      static_cast<int>(I) < nargs ? Basics::getType(state, first + static_cast<int>(I)) : Type::None),
 	  viable = viable && out[I] != Match::None),
 	 ...);
-	for (int i = count; i < width; ++i) out[i] = Match::Absent;
+	for (int i = count; i < width; ++i) {
+		if (!variadic) {
+			out[i] = Match::Absent;
+		} else {
+			out[i] = i < nargs ? Match::Variadic : Match::Missing;
+		}
+	}
 	return viable;
 }
 
@@ -177,11 +189,14 @@ std::string alternativeNames(const std::variant<First, Rest...>*) {
 
 /// Lua-facing name of a parameter type: "integer", "number", "string",
 /// "boolean", "function", "table", "any", a class's metatable name; "?"
-/// marks an optional one, `|` separates the alternatives of a std::variant.
+/// marks an optional one, `|` separates the alternatives of a std::variant,
+/// "..." is a Lua::Arguments.
 template <typename Arg>
 std::string parameterName() {
 	using V = remove_cvref_t<Arg>;
-	if constexpr (is_optional_v<V>) {
+	if constexpr (std::is_same_v<V, Arguments>) {
+		return "...";
+	} else if constexpr (is_optional_v<V>) {
 		return parameterName<typename V::value_type>() + "?";
 	} else if constexpr (is_variant_v<V>) {
 		return alternativeNames(static_cast<const V*>(nullptr));
