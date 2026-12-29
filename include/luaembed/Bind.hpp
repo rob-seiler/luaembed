@@ -450,7 +450,7 @@ struct FreeFunctionTraits<R (*)(Args...) noexcept> : FreeFunctionTraits<R (*)(Ar
 /// Calls @p fn, of the signature @p Traits describes, with the Lua arguments
 /// from index 1 on and pushes its result.
 template <typename Traits, typename F, std::size_t... I>
-int callWithArguments(lua_State* lvm, F& fn, std::index_sequence<I...>) {
+int callWithArguments([[maybe_unused]] lua_State* lvm, F& fn, std::index_sequence<I...>) {
 	using R         = typename Traits::ReturnType;
 	using ArgsTuple = typename Traits::ArgsTuple;
 	static_assert(argumentsOnlyLast<ArgsTuple>(std::index_sequence<I...>{}),

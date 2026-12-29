@@ -103,7 +103,7 @@ Match matchAlternatives(lua_State* state, int index, Type type, const std::varia
 /// How the Lua value at @p index (of type @p type; None past the arguments)
 /// fits a parameter declared as @p Arg.
 template <typename Arg>
-Match matchArgument(lua_State* state, int index, Type type) {
+Match matchArgument([[maybe_unused]] lua_State* state, [[maybe_unused]] int index, Type type) {
 	using V = remove_cvref_t<Arg>;
 	if constexpr (std::is_same_v<V, Arguments>) {
 		return type == Type::None ? Match::Missing : Match::Variadic;

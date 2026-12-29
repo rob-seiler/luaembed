@@ -265,6 +265,11 @@ if(LUAEMBED_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/extern/googletest
 	list(FILTER TEST_SRC_FILES EXCLUDE REGEX "/test/compile_fail/")
 	target_sources(${PROJECT_NAME}_test PRIVATE ${TEST_SRC_FILES})
 	luaembed_strict_warnings(${PROJECT_NAME}_test)
+	if(MSVC)
+		# C4702, unreachable code: a bound function that always throws, inlined
+		# into the binding templates by the optimizer.
+		target_compile_options(${PROJECT_NAME}_test PRIVATE /wd4702)
+	endif()
 
 	# Header self-containment: every public header must compile on its own
 	# (one generated TU per header, including nothing else first).

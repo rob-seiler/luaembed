@@ -189,7 +189,7 @@ jobs:
           curl -sSL https://github.com/Kitware/CMake/releases/download/v3.28.6/cmake-3.28.6-linux-x86_64.tar.gz | tar -xz -C /opt
           export PATH=/opt/cmake-3.28.6-linux-x86_64/bin:$PATH
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DLUAEMBED_WARNINGS_AS_ERRORS=ON -S ci/file-hook
-          cmake --build build -j 4
+          cmake --build build -j 4 -- -k
           cd build && ctest --output-on-failure'
 
   # LUAEMBED_LUA_PGO end to end: instrumented build, the test suite as the

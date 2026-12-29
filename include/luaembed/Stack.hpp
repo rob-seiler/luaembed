@@ -492,7 +492,8 @@ private:
 	}
 
 	template <std::size_t I>
-	static bool readAs(lua_State* state, int index, bool exact, std::optional<Variant>& result) {
+	static bool readAs(lua_State* state, int index, [[maybe_unused]] bool exact,
+	                   std::optional<Variant>& result) {
 		using T = std::variant_alternative_t<I, Variant>;
 		if constexpr (std::is_same_v<T, std::monostate>) {
 			if (!detail::isNilOrNone(state, index)) return false;
