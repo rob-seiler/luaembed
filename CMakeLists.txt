@@ -122,8 +122,15 @@ if(LUAEMBED_COVERAGE)
 	string(APPEND CMAKE_SHARED_LINKER_FLAGS " --coverage")
 endif()
 
-# Warning-as-error switch for luaembed's own targets (not Lua, not googletest).
+# Warnings for luaembed's own targets (not Lua, not googletest), as errors
+# with LUAEMBED_WARNINGS_AS_ERRORS. The programs need them as much as the
+# library: templates in the headers are only instantiated there.
 function(luaembed_strict_warnings target)
+	if(MSVC)
+		target_compile_options(${target} PRIVATE /W4)
+	else()
+		target_compile_options(${target} PRIVATE -Wall -Wextra)
+	endif()
 	if(LUAEMBED_WARNINGS_AS_ERRORS)
 		if(MSVC)
 			target_compile_options(${target} PRIVATE /WX)
@@ -207,7 +214,6 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_L
 endif()
 
 if(MSVC)
-	target_compile_options(${PROJECT_NAME} PRIVATE /W4)
 	# MSVC's default /EHsc implies /EHc — the compiler assumes extern "C"
 	# functions never throw and skips unwind tables at their call sites.
 	# Since Lua's public API is now declared extern "C" (so LuaRocks C
@@ -225,8 +231,6 @@ if(MSVC)
 	# handlers around those calls: a Lua error raised in a bound function
 	# crashed (access violation) instead of reaching pcall.
 	target_compile_options(${PROJECT_NAME} PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/EHs>)
-else()
-	target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra)
 endif()
 luaembed_strict_warnings(${PROJECT_NAME})
 
@@ -514,6 +518,7 @@ if(LUAEMBED_BUILD_EXAMPLES)
 					${LUAEMBED_OWN_PROGRAM_LIBS}
 					Threads::Threads
 				)
+				luaembed_strict_warnings(${EXENAME})
 				# Each one returns 0 only if it did what it shows.
 				if(LUAEMBED_BUILD_TESTS)
 					add_test(NAME Example.${child} COMMAND ${EXENAME})

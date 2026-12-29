@@ -98,7 +98,7 @@ public:
 	/// @p memory must outlive the run.
 	StoringIsolatedRun(State& state, T& memory, const IsolationOptions& options = {})
 	: IsolatedRun(state, options), m_memory(memory) {
-		std::apply([this](const auto&... kept) { (set(kept), ...); }, Describe<T>::globals);
+		std::apply([this](const auto&... kept) { (this->set(kept), ...); }, Describe<T>::globals);
 	}
 
 	/**
@@ -110,7 +110,7 @@ public:
 	 * status returned. Without this call the struct is not changed.
 	 */
 	LuaError::Status keep() {
-		return std::apply([this](const auto&... kept) { return keepAll(kept...); }, Describe<T>::globals);
+		return std::apply([this](const auto&... kept) { return this->keepAll(kept...); }, Describe<T>::globals);
 	}
 
 private:

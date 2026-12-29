@@ -157,10 +157,13 @@ Match matchArgument(lua_State* state, int index, Type type) {
 /// viable. Fills @p out[0 .. width). A Lua::Arguments parameter, always the
 /// last one, covers every position from its own on.
 template <typename Params, std::size_t... I>
-bool rankCandidate(lua_State* state, int first, int nargs, Match* out, int width, std::index_sequence<I...>) {
+bool rankCandidate([[maybe_unused]] lua_State* state, [[maybe_unused]] int first, int nargs, Match* out,
+                   int width, std::index_sequence<I...>) {
 	constexpr bool variadic = has_arguments_v<Params>;
 	constexpr int count = static_cast<int>(sizeof...(I));
-	if (!variadic && nargs > count) return false; // more arguments than parameters
+	if constexpr (!variadic) {
+		if (nargs > count) return false; // more arguments than parameters
+	}
 	bool viable = true;
 	((out[I] = matchArgument<std::tuple_element_t<I, Params>>(
 	      state, first + static_cast<int>(I),
@@ -168,10 +171,10 @@ bool rankCandidate(lua_State* state, int first, int nargs, Match* out, int width
 	  viable = viable && out[I] != Match::None),
 	 ...);
 	for (int i = count; i < width; ++i) {
-		if (!variadic) {
-			out[i] = Match::Absent;
-		} else {
+		if constexpr (variadic) {
 			out[i] = i < nargs ? Match::Variadic : Match::Missing;
+		} else {
+			out[i] = Match::Absent;
 		}
 	}
 	return viable;

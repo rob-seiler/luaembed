@@ -271,7 +271,8 @@ private:
 	}
 
 	template <std::size_t Offset, std::size_t... I>
-	void walkKeys(lua_State* state, Type& type, std::size_t& broken, std::index_sequence<I...>) const {
+	void walkKeys([[maybe_unused]] lua_State* state, [[maybe_unused]] Type& type,
+	              [[maybe_unused]] std::size_t& broken, std::index_sequence<I...>) const {
 		(void)((step<Offset + I>(state, type, broken)) && ...);
 	}
 
@@ -283,25 +284,25 @@ private:
 		}
 		using Key = std::tuple_element_t<I, std::tuple<Keys...>>;
 		const Key& key = std::get<I>(m_keys);
-		if constexpr (std::is_same_v<Key, const char*> || std::is_same_v<Key, char*>) {
-			if (key != nullptr) {
-				type = detail::rawFieldStep(state, key);
-				return true;
+		if constexpr (std::is_integral_v<Key> && !std::is_same_v<Key, bool> &&
+		              (sizeof(Key) < sizeof(long long) || std::is_signed_v<Key>)) {
+			type = detail::rawIndexStep(state, static_cast<long long>(key));
+		} else {
+			if constexpr (std::is_same_v<Key, const char*> || std::is_same_v<Key, char*>) {
+				if (key != nullptr) {
+					type = detail::rawFieldStep(state, key);
+					return true;
+				}
+			} else if constexpr (std::is_same_v<Key, std::string>) {
+				// Keys with a NUL byte take the general path.
+				if (key.find('\0') == std::string::npos) {
+					type = detail::rawFieldStep(state, key.c_str());
+					return true;
+				}
 			}
-		} else if constexpr (std::is_same_v<Key, std::string>) {
-			// Keys with a NUL byte take the general path.
-			if (key.find('\0') == std::string::npos) {
-				type = detail::rawFieldStep(state, key.c_str());
-				return true;
-			}
-		} else if constexpr (std::is_integral_v<Key> && !std::is_same_v<Key, bool>) {
-			if constexpr (sizeof(Key) < sizeof(long long) || std::is_signed_v<Key>) {
-				type = detail::rawIndexStep(state, static_cast<long long>(key));
-				return true;
-			}
+			Stack<Key>::push(state, key);
+			type = detail::rawGetStep(state);
 		}
-		Stack<Key>::push(state, key);
-		type = detail::rawGetStep(state);
 		return true;
 	}
 
