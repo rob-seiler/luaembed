@@ -348,6 +348,7 @@ if(LUAEMBED_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/extern/googletest
 		"describe_control|Describe|LUAEMBED_CASE=CONTROL|"
 		"kept_pointer|KeptGlobal|LUAEMBED_MEMBER_TYPE=const char*|needs a member that owns its value"
 		"kept_function|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::function<void()>|needs a member that owns its value"
+		"kept_nested_value|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::optional<Lua::Value>|needs a member that owns its value"
 		"kept_control|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::string|")
 	foreach(variant ${LUAEMBED_COMPILE_FAIL_VARIANTS})
 		string(REPLACE "|" ";" parts "${variant}")

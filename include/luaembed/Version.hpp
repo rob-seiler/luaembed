@@ -11,7 +11,7 @@
 // NOLINTBEGIN(*-macro-to-enum)
 #define LUAEMBED_VERSION_MAJOR 0
 #define LUAEMBED_VERSION_MINOR 5
-#define LUAEMBED_VERSION_PATCH 0
+#define LUAEMBED_VERSION_PATCH 1
 // NOLINTEND(*-macro-to-enum)
 
 struct lua_State;

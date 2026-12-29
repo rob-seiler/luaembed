@@ -4,6 +4,7 @@
 #include <luaembed/StoringIsolatedRun.hpp>
 
 #include <functional>
+#include <optional>
 #include <string>
 
 struct Memory {
