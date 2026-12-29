@@ -132,9 +132,6 @@ private:
 	Type m_type;
 };
 
-/// The former name of Value; removed in v0.6.
-using Generic = Value;
-
 template <>
 inline const std::map<Value, Value>& Value::get<const std::map<Value, Value>&>() const {
 	return std::get<std::map<Value, Value>>(m_value);
