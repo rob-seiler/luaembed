@@ -383,6 +383,87 @@ if (result) {
 }
 ```
 
+### Globals kept from run to run
+
+To let the script itself decide what the next run gets, name the globals to
+keep and the members that hold them, once:
+
+<!-- snippet-prelude
+#include <luaembed/StoringIsolatedRun.hpp>
+#include <string>
+#include <variant>
+-->
+```c++
+struct Memory {
+    int parts = 0;                             // start values
+    std::variant<double, std::string> last;    // one of several types
+    Lua::Value script;                         // any data, owned by the script
+};
+
+template <>
+struct Lua::Describe<Memory> {
+    static constexpr auto globals = std::make_tuple(
+        Lua::global("parts", &Memory::parts),
+        Lua::global("last", &Memory::last),
+        Lua::global("static", &Memory::script));
+};
+```
+
+<!-- snippet-prelude
+#include <luaembed/StoringIsolatedRun.hpp>
+#include <optional>
+struct Memory { int parts = 0; };
+template <>
+struct Lua::Describe<Memory> {
+    static constexpr auto globals = std::make_tuple(Lua::global("parts", &Memory::parts));
+};
+extern Lua::LuaRef evaluate;
+-->
+```c++
+Memory memory;                                 // one per script
+
+{
+    Lua::StoringIsolatedRun run(lua, memory);  // sets parts, last, static
+    std::optional<double> result = run.executeReturning<double>(evaluate);
+    if (result) run.keep();                    // reads them back
+}
+
+if (memory.parts > 1000) memory = {};          // plain C++: read, store, reset
+```
+
+```lua
+static = static or { values = {} }             -- nil on the first run
+parts = parts + 1
+static.values[#static.values + 1] = measure()
+```
+
+`keep()` is all or nothing. If a global holds something its member cannot,
+the struct stays as it was, and the error is reported and returned:
+`StoringIsolatedRun: 'parts': integer expected, got string`. Without
+`keep()` nothing is taken over.
+
+| Member | What the global may hold |
+|---|---|
+| number, `bool`, `std::string`, enum, `std::shared_ptr<T>` | a value of this type |
+| `std::optional<T>`, `std::variant<...>` | a `T` or nil, one of the types |
+| `Lua::Value` | any plain data, nested tables included, as a copy |
+| `Lua::LuaRef` | anything, as a reference |
+
+A `Lua::Value` refuses functions, objects, coroutines and tables with a
+metatable, and keeps at most 1000 table entries, 8 levels and 64 KiB of text.
+`static constexpr Lua::KeepLimits limits{2000, 8};` in `Describe<Memory>`
+changes that.
+
+A `Lua::LuaRef` is not a copy: what the script changes inside a referenced
+table stays changed, `keep()` or not. A kept function goes on using the
+globals of its own run and keeps them in memory.
+
+A number costs about 0.2 µs per run, a `Lua::Value` with a list of 20 numbers
+about 7 µs (same machine).
+
+A result now depends on the runs before it. To repeat an evaluation, store
+the struct as it was before the run.
+
 Not isolated: userdata and the C++ objects behind them (the host decides
 what a run may change), values the host keeps from a run as `LuaRef`, and
 the state's settings a script can change through a function it was given

@@ -765,6 +765,7 @@ private:
 	friend class Diagnostics; // reaches m_context and installDebugHook
 	friend class Limits;      // reaches m_context
 	friend void detail::masterHook(lua_State*, lua_Debug*); // borrowed-view ctor for the debug hook
+	friend class IsolatedRun; // readFailureReason and reportError
 	friend class detail::CallbackCall; // callFunction and the error helpers, unreported
 
 	// Shared body of the VM-creating constructors.

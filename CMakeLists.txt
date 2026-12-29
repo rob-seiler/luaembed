@@ -345,7 +345,10 @@ if(LUAEMBED_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/extern/googletest
 		"describe_missing|Describe|LUAEMBED_CASE=NO_DESCRIPTION|no Lua::Describe<T>"
 		"describe_members|Describe|LUAEMBED_CASE=MISSPELLED_MEMBERS|static void members"
 		"describe_base_member|Describe|LUAEMBED_CASE=MEMBER_OF_A_BASE|not a member of the bound class itself"
-		"describe_control|Describe|LUAEMBED_CASE=CONTROL|")
+		"describe_control|Describe|LUAEMBED_CASE=CONTROL|"
+		"kept_pointer|KeptGlobal|LUAEMBED_MEMBER_TYPE=const char*|needs a member that owns its value"
+		"kept_function|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::function<void()>|needs a member that owns its value"
+		"kept_control|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::string|")
 	foreach(variant ${LUAEMBED_COMPILE_FAIL_VARIANTS})
 		string(REPLACE "|" ";" parts "${variant}")
 		list(GET parts 0 cf_name)

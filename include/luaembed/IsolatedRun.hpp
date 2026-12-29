@@ -72,7 +72,8 @@ struct IsolationOptions {
  *
  * A chunk is a function from State::load (its first upvalue is _ENV); one
  * run at a time may use it. Values the host keeps from a run (LuaRefs)
- * keep what they reach alive.
+ * keep what they reach alive. To hand globals on to the next run, see
+ * StoringIsolatedRun.
  */
 class IsolatedRun {
 public:
@@ -100,6 +101,17 @@ public:
 		adopt(chunk);
 		return m_state.executeFunctionReturning<T>(chunk, args...);
 	}
+
+protected:
+	// For StoringIsolatedRun.
+	/// Pushes the run's global @p name, raw; returns the state it is on.
+	lua_State* pushGlobal(const char* name) const;
+	/// The error for a global that cannot be kept; the second form takes the
+	/// message @p describer raises for the value on top.
+	[[nodiscard]] static LuaError refusal(const char* global, const std::string& problem);
+	[[nodiscard]] LuaError refusal(const char* global, Basics::NativeFunction describer);
+	/// Reports @p error through the State's handler; returns its status.
+	LuaError::Status refuse(LuaError error);
 
 private:
 	// Gives the chunk a new _ENV upvalue holding the environment; the old

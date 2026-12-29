@@ -289,4 +289,29 @@ IsolatedRun::~IsolatedRun() {
 	if (!m_collectorWasRunning && lua_gc(L, LUA_GCISRUNNING) != 0) lua_gc(L, LUA_GCSTOP);
 }
 
+lua_State* IsolatedRun::pushGlobal(const char* name) const {
+	lua_State* L = m_state.getState();
+	if (!lua_checkstack(L, 4)) throw std::runtime_error("luaembed: IsolatedRun: Lua stack overflow");
+	m_environment.push(L);
+	lua_pushstring(L, name);
+	lua_rawget(L, -2);
+	lua_remove(L, -2);
+	return L;
+}
+
+LuaError IsolatedRun::refusal(const char* global, const std::string& problem) {
+	return LuaError{LuaError::Category::Runtime, LuaError::Status::ResultTypeMismatch,
+	                "StoringIsolatedRun: '" + std::string(global) + "': " + problem};
+}
+
+LuaError IsolatedRun::refusal(const char* global, Basics::NativeFunction describer) {
+	return refusal(global, m_state.readFailureReason(-1, describer));
+}
+
+LuaError::Status IsolatedRun::refuse(LuaError error) {
+	const LuaError::Status status = error.status;
+	m_state.reportError(std::move(error));
+	return status;
+}
+
 } // namespace Lua
