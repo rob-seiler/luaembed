@@ -439,7 +439,7 @@ static.values[#static.values + 1] = measure()
 
 `keep()` is all or nothing. If a global holds something its member cannot,
 the struct stays as it was, and the error is reported and returned:
-`StoringIsolatedRun: 'parts': integer expected, got string`. Without
+`StoringIsolatedRun: 'parts': number expected, got string`. Without
 `keep()` nothing is taken over.
 
 | Member | What the global may hold |

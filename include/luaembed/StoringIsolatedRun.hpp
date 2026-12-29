@@ -35,13 +35,16 @@ struct is_keepable
 	: std::bool_constant<!std::is_pointer_v<F> && !is_bound_class_v<F> && !is_array_view_v<F> &&
 	                     !is_std_function_v<F> && !is_tuple_like_v<F> && !is_borrowed_string_v<F> &&
 	                     (!is_smart_ptr_v<F> || is_shared_ptr_v<F>)> {};
+// Value only as the member itself: it holds nil and every plain type already.
 template <>
 struct is_keepable<Value> : std::true_type {};
 template <typename F>
-struct is_keepable<std::optional<F>> : is_keepable<F> {};
+struct is_keepable<std::optional<F>>
+	: std::bool_constant<is_keepable<F>::value && !std::is_same_v<F, Value>> {};
 template <typename... F>
 struct is_keepable<std::variant<F...>>
-	: std::bool_constant<((std::is_same_v<F, std::monostate> || is_keepable<F>::value) && ...)> {};
+	: std::bool_constant<((std::is_same_v<F, std::monostate> ||
+	                       (is_keepable<F>::value && !std::is_same_v<F, Value>)) && ...)> {};
 
 /// Why the value at @p index is not plain data within @p limits ("cannot
 /// keep a function"); empty if it is. Stack unchanged.
@@ -103,7 +106,7 @@ public:
 	 *
 	 * All or nothing: if one of them holds something its member cannot, the
 	 * struct stays as it was, the error is reported (ResultTypeMismatch,
-	 * "StoringIsolatedRun: 'parts': integer expected, got string") and its
+	 * "StoringIsolatedRun: 'parts': number expected, got string") and its
 	 * status returned. Without this call the struct is not changed.
 	 */
 	LuaError::Status keep() {

@@ -139,6 +139,36 @@ TEST(StoringIsolatedRunTest, KeepIsAllOrNothingAndNamesTheGlobal) {
 	EXPECT_EQ(lua_gettop(lua.getState()), 0);
 }
 
+TEST(StoringIsolatedRunTest, ThrowingHandlerLeavesTheStructAlone) {
+	State lua(State::LibBase);
+	lua.diagnostics.setErrorHandler(std::make_unique<ThrowHandler>());
+	KeptMemory memory;
+	{
+		StoringIsolatedRun run(lua, memory);
+		EXPECT_EQ(run.execute(compileKept(lua, "mean = 1 static = print")), Status::Ok);
+		EXPECT_THROW((void)run.keep(), LuaException);
+		EXPECT_EQ(lua_gettop(lua.getState()), 0);
+		EXPECT_EQ(run.execute(compileKept(lua, "static = 'fixed'")), Status::Ok);
+		EXPECT_EQ(run.keep(), Status::Ok); // the run goes on
+	}
+	EXPECT_EQ(memory.mean, 1.0);
+	EXPECT_EQ(memory.script.get<std::string>(), "fixed");
+}
+
+TEST(StoringIsolatedRunTest, ValueKeepsTextNumbersAndKeysExactly) {
+	State lua(State::LibBase | State::LibMath);
+	KeptMemory memory;
+	ASSERT_EQ(runAndKeep(lua, memory, R"(
+		static = { i = 3, f = 3.0, z = "a\0b", [true] = 1, [2.5] = 2, no = false, nan = 0/0, big = math.maxinteger }
+	)"), Status::Ok);
+	EXPECT_EQ(runAndKeep(lua, memory, R"(
+		assert(math.type(static.i) == "integer" and math.type(static.f) == "float")
+		assert(static.z == "a\0b" and static[true] == 1 and static[2.5] == 2 and static.no == false)
+		assert(static.nan ~= static.nan and static.big == math.maxinteger)
+	)"), Status::Ok);
+	EXPECT_EQ(runAndKeep(lua, memory, "static = math"), Status::ResultTypeMismatch); // a stand-in
+}
+
 TEST(StoringIsolatedRunTest, NilForgetsAnOptionalValue) {
 	State lua(State::LibBase);
 	KeptMemory memory;
