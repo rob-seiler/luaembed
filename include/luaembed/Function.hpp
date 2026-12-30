@@ -81,7 +81,7 @@ public:
 	R operator()(Args... args) const {
 		constexpr int numResults = resultCount<R>();
 		CallbackCall call(m_fn, static_cast<int>(sizeof...(Args)), numResults);
-		lua_State* state = call.state();
+		[[maybe_unused]] lua_State* state = call.state(); // no arguments, no result
 		(Stack<std::decay_t<Args>>::push(state, args), ...); // a throwing push: ~CallbackCall cleans up
 		call.call();
 		if constexpr (std::is_void_v<R>) {
