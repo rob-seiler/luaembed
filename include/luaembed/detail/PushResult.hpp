@@ -142,7 +142,7 @@ int pushResult(lua_State* state, R&& result) {
  * `self` does not keep alive has the same lifetime contract as in C++.
  */
 template <typename R>
-int pushResultAnchored(lua_State* state, R&& result, int anchorIndex) {
+int pushResultAnchored(lua_State* state, R&& result, [[maybe_unused]] int anchorIndex) {
 	using Clean = remove_cvref_t<R>;
 	assertPushable<R>();
 

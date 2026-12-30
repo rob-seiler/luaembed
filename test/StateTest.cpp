@@ -429,7 +429,7 @@ TEST_F(StateTest, registerDebugHook) {
 
 	State script(State::LibNone);
 	uint32_t callCount = 0;
-	script.diagnostics.registerDebugHook([&callCount](State& script, const DebugInfo& info) {
+	script.diagnostics.registerDebugHook([&callCount](State&, const DebugInfo& info) {
 		++callCount;
 		EXPECT_EQ(info.event, static_cast<int>(EventCodes::Line));
 		EXPECT_EQ(info.currentline, callCount + 1); //we have a new line right after the raw string starts
@@ -814,7 +814,7 @@ TEST_F(StateTest, ctordtor) {
 		//register functions
 		script.registerNativeFunction("createObject", [](lua_State* lvm) -> int {
 			State lua(lvm);
-			TestObject* obj = lua.createUserData<TestObject>();
+			lua.createUserData<TestObject>();
 			lua.assignMetaTable(MetaTable); //assign the meta table to the userdata
 			return 1;
 		});

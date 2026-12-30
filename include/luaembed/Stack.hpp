@@ -492,15 +492,18 @@ private:
 	}
 
 	template <std::size_t I>
-	static bool readAs(lua_State* state, int index, bool exact, std::optional<Variant>& result) {
+	static bool readAs(lua_State* state, int index, [[maybe_unused]] bool exact,
+	                   std::optional<Variant>& result) {
 		using T = std::variant_alternative_t<I, Variant>;
 		if constexpr (std::is_same_v<T, std::monostate>) {
 			if (!detail::isNilOrNone(state, index)) return false;
 			result.emplace(std::in_place_index<I>);
 			return true;
 		} else {
-			if (exact) {
-				if (std::is_same_v<T, LuaRef> || detail::isNilOrNone(state, index)) return false;
+			if constexpr (std::is_same_v<T, LuaRef>) {
+				if (exact) return false; // takes any value, is meant for none
+			} else if (exact) {
+				if (detail::isNilOrNone(state, index)) return false;
 				if constexpr (Basics::getTypeFor<T>() == Type::Number) {
 					if (Basics::isInteger(state, index) == std::is_floating_point_v<T>) return false;
 				}

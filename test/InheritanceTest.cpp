@@ -21,6 +21,7 @@ struct Shape {
 	std::string name = "shape";
 	Shape() { ++alive; }
 	Shape(const Shape& o) : name(o.name) { ++alive; }
+	Shape& operator=(const Shape&) = default;
 	virtual ~Shape() { --alive; }
 	virtual float area() const = 0;
 	std::string describe() const { return name + ":" + std::to_string(static_cast<int>(area())); }

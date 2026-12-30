@@ -110,7 +110,7 @@ TEST(HostSafetyTest, RegisterMethodFromInsideACallback) {
 	State lua(State::LibBase);
 	// A small, nothrow-movable capture lives inside the std::function itself,
 	// so moving the function (container growth) moves the capture too.
-	const int tag = 64;
+	int tag = 64; // not const: that would need no capture
 	lua.registerMethod("grow", [&lua, tag](State& s) -> int {
 		for (int i = 0; i < 100; ++i) {
 			lua.registerMethod(("m" + std::to_string(i)).c_str(), [](State& t) { return t.setReturnValue(1); });
@@ -161,7 +161,7 @@ TEST(HostSafetyTest, MemoryLimitExceededByTheHostWithTraceback) {
 
 struct CountingAlloc {
 	long live = 0;
-	static void* alloc(void* ud, void* ptr, std::size_t osize, std::size_t nsize) {
+	static void* alloc(void* ud, void* ptr, std::size_t /*osize*/, std::size_t nsize) {
 		auto* self = static_cast<CountingAlloc*>(ud);
 		if (ptr != nullptr) --self->live;
 		if (nsize == 0) {

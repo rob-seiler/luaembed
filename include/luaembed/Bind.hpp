@@ -111,14 +111,15 @@ void setCallMetatableOnGlobal(lua_State* L,
 void pushClosure(lua_State* L, Basics::NativeFunction fn, int upvalues);
 
 template <typename T, typename... Args, std::size_t... I>
-void createInUserdata(lua_State* lvm, int startIdx, std::index_sequence<I...>) {
+void createInUserdata(lua_State* lvm, [[maybe_unused]] int startIdx, std::index_sequence<I...>) {
 	static_assert(!has_arguments_v<std::tuple<Args...>>,
 	              "luaembed: a constructor cannot take Lua::Arguments; bind a static function");
 	constructUserData<T>(lvm, ArgumentExtractor<Args>::extract(lvm, startIdx + static_cast<int>(I))...);
 }
 
 template <typename T, typename... Args, std::size_t... I>
-std::shared_ptr<T> makeSharedFromStack(lua_State* lvm, int startIdx, std::index_sequence<I...>) {
+std::shared_ptr<T> makeSharedFromStack([[maybe_unused]] lua_State* lvm, [[maybe_unused]] int startIdx,
+                                       std::index_sequence<I...>) {
 	static_assert(!has_arguments_v<std::tuple<Args...>>,
 	              "luaembed: a constructor cannot take Lua::Arguments; bind a static function");
 	return std::make_shared<T>(ArgumentExtractor<Args>::extract(lvm, startIdx + static_cast<int>(I))...);
@@ -449,7 +450,7 @@ struct FreeFunctionTraits<R (*)(Args...) noexcept> : FreeFunctionTraits<R (*)(Ar
 /// Calls @p fn, of the signature @p Traits describes, with the Lua arguments
 /// from index 1 on and pushes its result.
 template <typename Traits, typename F, std::size_t... I>
-int callWithArguments(lua_State* lvm, F& fn, std::index_sequence<I...>) {
+int callWithArguments([[maybe_unused]] lua_State* lvm, F& fn, std::index_sequence<I...>) {
 	using R         = typename Traits::ReturnType;
 	using ArgsTuple = typename Traits::ArgsTuple;
 	static_assert(argumentsOnlyLast<ArgsTuple>(std::index_sequence<I...>{}),
