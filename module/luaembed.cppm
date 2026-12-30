@@ -91,8 +91,6 @@ using ::Lua::resolve;
 // Stack interface
 using ::Lua::RawStack;
 using ::Lua::Stack;
-using ::Lua::pushToStack;
-using ::Lua::getStackValue;
 using ::Lua::StackGuard;
 using ::Lua::AssertionStackGuard;
 using ::Lua::DefaultStackGuard;

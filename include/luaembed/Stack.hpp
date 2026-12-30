@@ -529,17 +529,6 @@ struct Stack<Value> {
 	static void push(lua_State* state, Value value);
 };
 
-//convenience functions for template deduction
-template <typename T>
-void pushToStack(lua_State* state, T value) {
-	Stack<T>::push(state, value);
-}
-
-template <typename T>
-T getStackValue(lua_State* state, int index) {
-	return Stack<T>::get(state, index);
-}
-
 } // namespace Lua
 
 #endif // LUAEMBED_STACK_HPP
