@@ -1,7 +1,8 @@
 #include <detail/StateRegistry.hpp>
 #include <lua/lua.hpp>
+#include <luaembed_meter.h>
 
-#include "Limits.hpp" // masterHook
+#include "Limits.hpp" // masterHook, meterLibrary
 #include "LuaCompat.hpp"
 
 #include <cstdio>
@@ -30,7 +31,9 @@ lua_State* mainThreadOf(lua_State* state) {
 }
 
 // Protected body of the registry insert: [ctx-lightuserdata] -> registry.
+// The meter first: if it fails, no context is left behind in the registry.
 int storeContext(lua_State* state) {
+	luaembed_setmeter(state, &meterLibrary);
 	lua_rawsetp(state, LUA_REGISTRYINDEX, &kContextKey);
 	return 0;
 }

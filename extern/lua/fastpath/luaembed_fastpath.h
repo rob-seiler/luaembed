@@ -1,7 +1,7 @@
 // Fast paths through Lua internals, for luaembed's hot paths (#90), and a
 // memory error raise.
-// Defined in luaembed_fastpath.cpp, compiled into luaembed_lua with the Lua
-// sources unchanged. Not installed: only luaembed's own sources use it.
+// Defined in luaembed_fastpath.cpp, compiled into luaembed_lua next to the
+// Lua sources. Not installed: only luaembed's own sources use it.
 //
 // Include after lua.h (inside Lua) or <lua/lua.hpp> (luaembed): LUA_API gives
 // the C linkage and, for lua.dll, the dllexport / dllimport.

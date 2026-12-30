@@ -62,6 +62,19 @@ smaller budget), so a call may run up to one step past it. Once exceeded,
 the call keeps failing at the next instruction — a script cannot catch the
 error with `pcall` and carry on.
 
+Some library functions loop in C, without VM instructions: pattern matching
+and plain search (`find`, `match`, `gmatch`, `gsub`), `table.move`, `insert`,
+`remove`, `concat` and `sort`. LuaEmbed builds Lua with step counters in
+them: a pattern item tried or a table element moved or compared counts like
+an instruction, and every 1000 steps the budget and `interrupt()` are
+checked. So `s:find(".-.-.-.-b")` or `table.move({}, 1, 10^15 // 1 | 0, 2)` is
+stopped like an endless loop. Results and errors are those of Lua. A `gsub`
+over 1 MB of text spends a budget of about a million: choose it accordingly.
+
+Other library functions are not counted. Their time is bounded by the size of
+their arguments and results (`upper`, `rep`, `string.format`, ...), so set a
+memory limit as well.
+
 The budget needs a count hook, and any count hook makes Lua check every
 instruction, whatever the interval: expect roughly 25–35 % on tight loops.
 Scripts that mostly wait in host functions barely notice it. The budget
@@ -129,7 +142,7 @@ the same as a budget (see above).
 `interrupt()` is the one member of `State` that may be called from another
 thread (the `State` must outlive the call). It only sets a flag; LuaEmbed's
 hook, running on the thread that executes the script, checks it every 1000
-instructions and stops the call — also inside `pcall` — with `Interrupted`.
+instructions (or steps of a [library function](#instruction-budget)) and stops the call — also inside `pcall` — with `Interrupted`.
 When no call is running it does nothing: the next call starts normally, so
 a "Stop" button pressed a moment too late does not cancel the next script.
 

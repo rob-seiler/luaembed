@@ -1,5 +1,5 @@
 // Fast paths through Lua internals (#90), and the one raise the API lacks.
-// Compiled into luaembed_lua next to the unchanged Lua sources, so the internal
+// Compiled into luaembed_lua next to the Lua sources, so the internal
 // headers match the Lua being built. The lookups are read-only: nothing
 // allocates except luaS_new, grows the stack, writes to a table or needs a
 // GC barrier.
