@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include "TestSupport.hpp"
@@ -141,7 +142,7 @@ TEST_F(LibraryLoadingTest, addModuleSearchPath_silentNoOpWithoutLibPackage) {
 	// Without LibPackage there is no package table; the call must neither
 	// throw nor leave any value behind on the Lua stack.
 	EXPECT_NO_THROW(lua.addModuleSearchPath("/somewhere/?.lua"));
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(LibraryLoadingTest, addModuleSearchPath_multipleCallsAccumulateLatestFirst) {

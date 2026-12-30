@@ -417,11 +417,10 @@ void registerToString(Table& mt) {
 	if constexpr (has_to_string<T>::value) {
 		int (*func)(lua_State*) = [](lua_State* lvm) -> int {
 			return detail::callCatching(lvm, [lvm]() -> int {
-				State L(lvm);
 				T* obj = checkUserData<T>(lvm, 1);
 				[[maybe_unused]] auto lock = lockObject(*obj);
-				std::string result = obj->toString();
-				L.pushToStack(result.c_str());
+				const std::string result = obj->toString();
+				Basics::pushString(lvm, result.data(), result.size());
 				return 1;
 			});
 		};

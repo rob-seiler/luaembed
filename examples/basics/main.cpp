@@ -1,6 +1,7 @@
 // The core of embedding: run a script, exchange values with it, let it call
 // C++ and call it from C++, handle its errors.
 
+#include <luaembed/Bind.hpp>
 #include <luaembed/State.hpp>
 
 #include <cmath>
@@ -16,9 +17,9 @@ int main() {
 	// state on the C++ side.
 	int calls = 0;
 	lua.variables.write("user", std::string("Ada"));
-	lua.registerMethod("hypot", [&calls](Lua::State& s) {
+	lua.binding.function("hypot", [&calls](double x, double y) {
 		++calls;
-		return s.setReturnValue(std::hypot(s.getArgument<double>(1), s.getArgument<double>(2)));
+		return std::hypot(x, y);
 	});
 
 	const auto status = lua.loadAndExecuteScript(R"(

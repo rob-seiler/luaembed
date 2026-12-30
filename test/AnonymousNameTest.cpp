@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <luaembed/Bind.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include <stdexcept>
@@ -26,10 +27,10 @@ TEST(AnonymousNameTest, unregisteredAnonymousTypeDoesNotAdoptAnotherTypesMetatab
 	// name but was never registered and must not accept this one's objects.
 	Lua::State state;
 	state.binding.type<Item>("Item");
-	state.createObject<Item>();
+	Lua::RawStack(state).createObject<Item>();
 	EXPECT_FALSE(AnonymousNameTest::otherItemAcceptsTop(state));
 	EXPECT_FALSE(AnonymousNameTest::otherItemAcceptsTop(state)); // not cached either
-	state.popStack(1);
+	Lua::RawStack(state).pop(1);
 }
 
 TEST(AnonymousNameTest, onlyAnonymousNamespaceSpellingsCount) {

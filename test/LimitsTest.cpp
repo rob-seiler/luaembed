@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <lua/lua.hpp> // lua_gethook
@@ -54,7 +55,7 @@ TEST(LimitsTest, StopCaughtByPcallInATailCallStillFails) {
 	EXPECT_EQ(lua.loadAndExecuteScript("return pcall(function() while true do end end)"),
 	          Status::BudgetExceeded);
 	EXPECT_NE(lastMessage(log).find("instruction budget exceeded"), std::string::npos);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::Ok);
 }
 
@@ -69,14 +70,14 @@ TEST(LimitsTest, StopCaughtByPcallWithFixedResultsKeepsTheHostStack) {
 		ASSERT_EQ(lua.loadAndExecuteScript(
 			"function f(a) return pcall(function() while true do end end) end"), Status::Ok);
 		lua.limits.setInstructionBudget(10000);
-		lua.pushToStack(42);
-		lua.pushToStack("kept");
+		RawStack(lua).push(42);
+		RawStack(lua).push("kept");
 		EXPECT_EQ((lua.executeFunction<2>("f", 1)), Status::BudgetExceeded);
 		EXPECT_NE(lastMessage(log).find("instruction budget exceeded"), std::string::npos);
-		ASSERT_EQ(lua.getStackSize(), 2);
+		ASSERT_EQ(RawStack(lua).size(), 2);
 		EXPECT_EQ(lua.executeFunctionReturning<int>("f", 1), std::nullopt);
-		ASSERT_EQ(lua.getStackSize(), 2);
-		lua.popStack(2);
+		ASSERT_EQ(RawStack(lua).size(), 2);
+		RawStack(lua).pop(2);
 		lua.limits.setInstructionBudget(0);
 		EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::Ok);
 	}
@@ -92,7 +93,7 @@ TEST(LimitsTest, ErrorObjectTostringRunsUnderTheBudget) {
 		"error(setmetatable({}, {__tostring = function() while true do end end}))"),
 		Status::RuntimeError);
 	EXPECT_EQ(lastMessage(log), "(error object is a table value)");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::Ok);
 }
 
@@ -149,7 +150,7 @@ TEST(LimitsTest, ThrowingDebugHookBecomesALuaError) {
 		[](State&, const DebugInfo&) { throw std::runtime_error("hook failed"); }, MaskLine);
 	EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::RuntimeError);
 	EXPECT_NE(lastMessage(log).find("C++ exception: hook failed"), std::string::npos);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // ---- interrupt --------------------------------------------------------------
@@ -235,15 +236,10 @@ TEST(LimitsTest, InterruptWithoutRunningCallDoesNotStopTheNextOne) {
 	EXPECT_EQ(readVar<int>(lua, "x"), 1);
 }
 
-int interruptSelf(State& lua) {
-	lua.limits.interrupt();
-	return 0;
-}
-
 TEST(LimitsTest, InterruptFromABoundFunction) {
 	State lua(State::LibBase);
 	lua.limits.setInterruptible(true);
-	lua.registerMethod("stop", [](State& s) { return interruptSelf(s); });
+	lua.binding.function("stop", [&lua] { lua.limits.interrupt(); });
 	EXPECT_EQ(lua.loadAndExecuteScript("stop() while true do end"), Status::Interrupted);
 }
 
@@ -428,7 +424,7 @@ TEST(LimitsTest, UnknownExcludedFunctionsThrow) {
 	EXPECT_THROW(State(State::LibMath, typo), std::invalid_argument);
 	State lua(State::LibBase, typo); // math not opened: nothing to check yet
 	EXPECT_THROW(lua.openLibrary(State::LibMath), std::invalid_argument);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(LimitsTest, UnknownExcludedFunctionLeavesNoOtherBehind) {
@@ -465,9 +461,8 @@ TEST(LimitsTest, CoroutineSurvivingAnAbortGetsTheRegularHookBack) {
 	lua.limits.setInstructionBudget(100000);
 	lua_State* co = lua_newthread(lua.getState());
 	State view(co);
-	lua.registerMethod("nested", [&view](State&) {
+	lua.binding.function("nested", [&view] {
 		EXPECT_EQ(view.loadAndExecuteScript("while true do end"), Status::BudgetExceeded);
-		return 0;
 	});
 	EXPECT_EQ(lua.loadAndExecuteScript("nested()"), Status::BudgetExceeded);
 	lua.limits.setInstructionBudget(0);

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <luaembed/ErrorHandling.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include "TestSupport.hpp" // dataFile
@@ -223,10 +224,10 @@ TEST(TracebackTest, successPathPreservesMultretResults) {
 	vm.lua.loadAndExecuteScript("return 1, 2, 3");
 
 	EXPECT_TRUE(vm.mem.entries().empty());
-	ASSERT_EQ(vm.lua.getStackSize(), 3);
-	EXPECT_EQ(vm.lua.getStackValue<int>(-3), 1);
-	EXPECT_EQ(vm.lua.getStackValue<int>(-2), 2);
-	EXPECT_EQ(vm.lua.getStackValue<int>(-1), 3);
+	ASSERT_EQ(RawStack(vm.lua).size(), 3);
+	EXPECT_EQ(RawStack(vm.lua).get<int>(-3), 1);
+	EXPECT_EQ(RawStack(vm.lua).get<int>(-2), 2);
+	EXPECT_EQ(RawStack(vm.lua).get<int>(-1), 3);
 }
 
 TEST(TracebackTest, successPathReturningLeavesBalancedStack) {
@@ -239,7 +240,7 @@ TEST(TracebackTest, successPathReturningLeavesBalancedStack) {
 	EXPECT_TRUE(vm.mem.entries().empty());
 	ASSERT_TRUE(result.has_value());
 	EXPECT_EQ(*result, 42);
-	EXPECT_EQ(vm.lua.getStackSize(), 0) << "handler slot leaked onto the stack";
+	EXPECT_EQ(RawStack(vm.lua).size(), 0) << "handler slot leaked onto the stack";
 }
 
 TEST(TracebackTest, nonStringErrorObjectStringifiesLikeDisabledPath) {

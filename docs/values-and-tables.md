@@ -23,7 +23,7 @@ if (x) {
 
 `variables.read` returns `std::optional<T>` so that "global not set" and "global has a different type" both surface as `nullopt` — querying for a value is not the same as treating its absence as an error.
 
-For interacting with function arguments and upvalues inside a callback there are dedicated helpers — `getArgument<T>(index)` and `getUpValue<T>(index)`.
+A function's arguments arrive as parameters of a bound function, see [Embedding C++ functions](embedding-functions.md); a function written against the C API reads them with [`Lua::RawStack`](embedding-functions.md#typed-access-to-the-stack-luarawstack).
 
 ## Numbers and strings
 
@@ -43,7 +43,7 @@ Reading converts only when no value is lost:
   a string.
 
 What happens on a mismatch depends on the side. In a bound function,
-property or native callback (`getArgument`) the script gets a Lua error
+property or native callback (`RawStack::get`) the script gets a Lua error
 (`bad argument #1 to 'f' (number has no integer representation)`). A
 missing number argument is an error too; use `std::optional<T>` for
 optional ones. On the host side, `variables.read`,
@@ -53,16 +53,12 @@ skip / throw for `readTableIfMatching` / `readTable`.
 ## Optional values
 
 `std::optional<T>` maps to "a `T` or `nil`" everywhere a value crosses the
-boundary: `pushToStack` turns `nullopt` into `nil`, and
-`getArgument<std::optional<T>>` turns `nil` or a missing argument into
-`nullopt`.
+boundary: a result `nullopt` becomes `nil`, and `nil` or a missing argument
+becomes `nullopt`.
 
 ```c++
-state.registerNativeFunction("double", [](lua_State* lvm) -> int {
-    Lua::State L(lvm);
-    auto v = L.getArgument<std::optional<int>>(1);   // double() and double(nil) → nullopt
-    L.pushToStack(v ? std::optional<int>(*v * 2) : std::nullopt);
-    return 1;
+state.binding.function("double", [](std::optional<int> v) {   // double() and double(nil) → nullopt
+    return v ? std::optional<int>(*v * 2) : std::nullopt;
 });
 ```
 
@@ -185,9 +181,8 @@ arguments, return values of bound functions and parameters:
 -->
 ```c++
 Lua::LuaRef handler;
-lua.registerMethod("setHandler", [&handler](Lua::State& s) {
-    handler = s.getArgument<Lua::LuaRef>(1);        // any value, nil included
-    return 0;
+lua.binding.function("setHandler", [&handler](const Lua::LuaRef& value) {
+    handler = value;                                // any value, nil included
 });
 
 Lua::LuaRef cfg = lua.variables.ref("config");
@@ -210,14 +205,13 @@ example a `print` that writes to the host's log:
 void writeLog(const std::string& line);
 -->
 ```c++
-lua.registerMethod("print", [](Lua::State& s) {
+lua.binding.function("print", [](Lua::Arguments args) {
     std::string line;
-    for (int i = 1; i <= s.getStackSize(); ++i) {
+    for (int i = 1; i <= args.size(); ++i) {
         if (i > 1) line += '\t';
-        line += s.getArgument<Lua::LuaRef>(i).toString();
+        line += args[i].toString();
     }
     writeLog(line);
-    return 0;
 });
 ```
 

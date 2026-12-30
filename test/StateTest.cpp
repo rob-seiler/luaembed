@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/Bind.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/TypeMismatchException.hpp>
 #include <lua/lua.hpp>
@@ -45,8 +47,8 @@ private:
 };
 
 int destroyObject(lua_State* lvm) {
-	State lua(lvm);
-	TestObject* obj = reinterpret_cast<TestObject*>(lua.getArgument<void*>(1));
+	RawStack lua(lvm);
+	TestObject* obj = reinterpret_cast<TestObject*>(lua.get<void*>(1));
 	obj->~TestObject(); //call destructor
 	return 0;
 };
@@ -67,8 +69,7 @@ protected:
 using namespace std::literals::string_view_literals;
 
 // Regression guard: State is intentionally non-copyable and non-movable.
-// registerMethod() captures `this` inside Lua C-closures, so any move would
-// leave previously registered closures pointing at a stale object. Wrap in
+// The facades (binding, diagnostics, limits) refer to their State. Wrap in
 // std::unique_ptr<State> if you need transfer of ownership.
 static_assert(!std::is_copy_constructible_v<State>,
               "State must not be copy-constructible");
@@ -88,7 +89,7 @@ TEST_F(StateTest, simpleScriptExecution) {
 
 	State script(State::LibNone);
 	script.loadAndExecuteScript(src);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 TEST_F(StateTest, simpleScriptWithInvalidSyntax) {
@@ -100,7 +101,7 @@ TEST_F(StateTest, simpleScriptWithInvalidSyntax) {
 	State script(State::LibNone);
 	auto& errors = script.diagnostics.installLogger<MemoryLogger>();
 	script.loadAndExecuteScript(src);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 	ASSERT_FALSE(errors.entries().empty());
 	EXPECT_EQ(errors.entries().front().category, LuaError::Category::Load);
 }
@@ -146,17 +147,17 @@ TEST_F(StateTest, executeScriptFromRegistry) {
 	//load the script into the registry
 	State script(State::LibNone);
 	script.loadScript(ScriptKey, src);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 
 	//execute the script
 	script.variables.write("x", 0);
 	script.executeScript(ScriptKey);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 	EXPECT_EQ(readVar<int>(script, "x"), 1);
 
 	//execute the script again
 	script.executeScript(ScriptKey);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 	EXPECT_EQ(readVar<int>(script, "x"), 2);
 }
 
@@ -186,9 +187,9 @@ TEST_F(StateTest, simpleNativeFunction) {
 		end
 	)";
 	auto sqr = [](lua_State* lvm) -> int {
-		State lua(lvm);
-		double val = lua.getArgument<double>(1);
-		return lua.setReturnValue(val * val);
+		RawStack lua(lvm);
+		double val = lua.get<double>(1);
+		return lua.push(val * val);
 	};
 
 	State script(State::LibMath);
@@ -197,7 +198,7 @@ TEST_F(StateTest, simpleNativeFunction) {
 	auto rc = script.executeFunctionReturning<int>("calcHypothenuse", 3, 4);
 	ASSERT_TRUE(rc.has_value());
 	EXPECT_EQ(*rc, 5);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 namespace {
@@ -219,7 +220,7 @@ TEST_F(StateTest, executeFunctionWithArgsArrayPointerLength) {
 	auto rc = script.executeFunctionWithArgsArrayReturning<int>("sumAll", args, 5);
 	ASSERT_TRUE(rc.has_value());
 	EXPECT_EQ(*rc, 15);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 #if LUAEMBED_HAS_SPAN
@@ -234,7 +235,7 @@ TEST_F(StateTest, executeFunctionWithArgsArraySpan) {
 	// Status-only overload.
 	EXPECT_EQ(script.executeFunctionWithArgsArray("sumAll", std::span(args)),
 	          LuaError::Status::Ok);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 
 	// Returning overload — span<const int> deduces a non-const optional<int>.
 	auto rc = script.executeFunctionWithArgsArrayReturning("sumAll", std::span(args));
@@ -242,7 +243,7 @@ TEST_F(StateTest, executeFunctionWithArgsArraySpan) {
 	EXPECT_EQ(*rc, 15);
 	static_assert(std::is_same_v<decltype(rc), std::optional<int>>,
 	              "span<const int> overload must strip const from the result type");
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 #endif // LUAEMBED_HAS_SPAN
 
@@ -261,7 +262,7 @@ TEST_F(StateTest, executeScriptRecordsErrorOnFailure) {
 	ASSERT_TRUE(errors.entries().empty());
 
 	script.executeScript(ScriptKey);
-	EXPECT_EQ(script.getStackSize(), 0); // error was drained, not left dangling
+	EXPECT_EQ(RawStack(script).size(), 0); // error was drained, not left dangling
 	ASSERT_FALSE(errors.entries().empty());
 	EXPECT_EQ(errors.entries().front().category, LuaError::Category::Runtime);
 	EXPECT_NE(errors.entries().front().message.find("boom from executeScript"),
@@ -291,7 +292,7 @@ TEST_F(StateTest, tableErrorIsStringifiedAndStackStaysBalanced) {
 	State script(State::LibBase);
 	auto& errors = script.diagnostics.installLogger<MemoryLogger>();
 	script.loadAndExecuteScript("error({code = 42, reason = 'boom'})");
-	EXPECT_EQ(script.getStackSize(), 0)
+	EXPECT_EQ(RawStack(script).size(), 0)
 	    << "non-string error must still be consumed from the stack";
 	ASSERT_FALSE(errors.entries().empty());
 	EXPECT_FALSE(errors.entries().front().message.empty())
@@ -310,7 +311,7 @@ TEST_F(StateTest, tableErrorUsesCustomTostring) {
 		})
 		error(e)
 	)");
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 	ASSERT_FALSE(errors.entries().empty());
 	EXPECT_NE(errors.entries().front().message.find("Custom: kaboom"),
 	          std::string::npos)
@@ -332,7 +333,7 @@ TEST_F(StateTest, executeFunctionReturningSurfacesFailureViaStatus) {
 	auto result = script.executeFunctionReturning<int>("bad");
 	EXPECT_FALSE(result.has_value());
 
-	EXPECT_EQ(script.getStackSize(), 0)
+	EXPECT_EQ(RawStack(script).size(), 0)
 	    << "both calls must leave the stack balanced";
 	ASSERT_EQ(errors.entries().size(), 2u);
 	EXPECT_EQ(errors.entries()[0].status, LuaError::Status::RuntimeError);
@@ -361,10 +362,10 @@ TEST_F(StateTest, executeFunctionWithUnknownNameReportsSyntheticError) {
 	EXPECT_EQ(err.status, LuaError::Status::FunctionNotFound)
 	    << "synthetic 'not a function' must surface as the typed code";
 	EXPECT_NE(err.message.find("doesNotExist"), std::string::npos);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
-// Compile-and-run coverage for getUpValue<T>() so the public API stays
+// Compile-and-run coverage for RawStack::upvalue<T>() so the public API stays
 // instantiable end-to-end.
 TEST_F(StateTest, getUpValue) {
 	const char* src = R"(
@@ -372,10 +373,10 @@ TEST_F(StateTest, getUpValue) {
 	)";
 
 	auto multiplyByFactor = [](lua_State* lvm) -> int {
-		State lua(lvm);
-		const int value  = lua.getArgument<int>(1);
-		const int factor = lua.getUpValue<int>(1);
-		return lua.setReturnValue(value * factor);
+		RawStack lua(lvm);
+		const int value  = lua.get<int>(1);
+		const int factor = lua.upvalue<int>(1);
+		return lua.push(value * factor);
 	};
 
 	State script(State::LibNone);
@@ -395,8 +396,8 @@ TEST_F(StateTest, getUpValue_pointerToUnboundStruct) {
 
 	State script(State::LibNone);
 	script.registerNativeFunctionWithUpvalues("sayHello", [](lua_State* lvm) -> int {
-		State lua(lvm);
-		const auto* u = static_cast<const User*>(lua.getUpValue<const void*>(1));
+		RawStack lua(lvm);
+		const auto* u = static_cast<const User*>(lua.upvalue<const void*>(1));
 		greeted = u->name;
 		return 0;
 	}, &user);
@@ -404,18 +405,14 @@ TEST_F(StateTest, getUpValue_pointerToUnboundStruct) {
 	EXPECT_EQ(greeted, "John");
 }
 
-TEST_F(StateTest, registerMethod) {
+TEST_F(StateTest, boundLambdaWithCapture) {
 	const char* src = R"(
 		count(10);
 	)";
 
 	Counter counter;
 	State script(State::LibNone);
-	script.registerMethod("count", [&counter](State& script) {
-		const int count = script.getArgument<int>(1);
-		counter.increase(count);
-		return 0;
-	});
+	script.binding.function("count", [&counter](int count) { counter.increase(count); });
 	script.loadAndExecuteScript(src);
 	EXPECT_EQ(counter.getCount(), 10);
 }
@@ -467,29 +464,23 @@ TEST_F(StateTest, debugInfoMatchesLuaDebugLayout) {
 	EXPECT_EQ(line, 1);
 }
 
-TEST_F(StateTest, registerMethodRejectedOnBorrowedState) {
-	// A borrowed wrapper must not register methods: dispatchMethod captures
-	// `this` and m_callbacks is instance-local, so the closure would dangle
-	// once the wrapper dies. Only the VM-owning State may register.
-	State owner(State::LibNone);
-	State borrowed(owner.getState());
-	EXPECT_THROW(
-	    borrowed.registerMethod("nope", [](State&) { return 0; }),
-	    std::logic_error);
-}
-
-TEST_F(StateTest, registerMethodOutlivedByItsVmFailsCleanly) {
-	// A second wrapper keeps the VM alive after the registering State dies:
-	// the closure must raise a Lua error, not reach the dead m_callbacks (#77).
+TEST_F(StateTest, boundFunctionOutlivesTheStateThatRegisteredIt) {
+	// Lua owns the callable: it stays usable while another wrapper keeps the
+	// VM alive (#77).
 	auto owner = std::make_unique<State>(State::LibBase);
 	State other(owner->getState());
 	int calls = 0;
-	owner->registerMethod("f", [&calls](State&) { ++calls; return 0; });
+	owner->binding.function("f", [&calls] { ++calls; });
 	ASSERT_EQ(other.loadAndExecuteScript("f()"), LuaError::Status::Ok);
-	EXPECT_EQ(calls, 1);
 	owner.reset();
-	EXPECT_NE(other.loadAndExecuteScript("f()"), LuaError::Status::Ok);
-	EXPECT_EQ(calls, 1);
+	EXPECT_EQ(other.loadAndExecuteScript("f()"), LuaError::Status::Ok);
+	EXPECT_EQ(calls, 2);
+}
+
+TEST_F(StateTest, createTableNeedsAName) {
+	State script(State::LibNone);
+	EXPECT_THROW(script.createTable(nullptr, [](Table&) {}), std::invalid_argument);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 TEST_F(StateTest, registerDebugHookRejectedOnBorrowedState) {
@@ -596,7 +587,7 @@ TEST_F(StateTest, readTable_invalidValueType) {
 		//unexpected exception raised
 	}
 	EXPECT_TRUE(exceptionRaised);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 TEST_F(StateTest, readTableIfMatching) {
@@ -660,7 +651,7 @@ TEST_F(StateTest, withTableDo) {
 		EXPECT_TRUE(table.readValue<int>("c", c));
 	}, false);
 
-	EXPECT_EQ(script.getStackSize(), 0); //all requested values should be popped from the stack
+	EXPECT_EQ(RawStack(script).size(), 0); //all requested values should be popped from the stack
 	EXPECT_EQ(a, 1);
 	EXPECT_EQ(b, 2);
 	EXPECT_EQ(c, 3);
@@ -698,7 +689,7 @@ TEST_F(StateTest, stringViewNamesAreNotReadPastTheirEnd) {
 	const std::string longPlus = longName + "zzz";
 	ASSERT_EQ(script.executeFunction(std::string_view(longPlus).substr(0, 100)), LuaError::Status::Ok);
 	EXPECT_EQ(readVar<std::string>(script, "called"), "long");
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 TEST_F(StateTest, nestedTable) {
@@ -719,7 +710,7 @@ TEST_F(StateTest, nestedTable) {
 		});
 	}, false);
 
-	EXPECT_EQ(script.getStackSize(), 0); //all requested values should be popped from the stack
+	EXPECT_EQ(RawStack(script).size(), 0); //all requested values should be popped from the stack
 	EXPECT_EQ(a, 1);
 	EXPECT_EQ(b, 2);
 	EXPECT_EQ(d, 3);
@@ -744,11 +735,9 @@ TEST_F(StateTest, metatable) {
 	struct Vec2 {
 		static void createVectorTable(State& lua, double x, double y) {
 			//we want to keep the table on the stack because it is the return value
-			lua.createTable(nullptr, [x, y](Table& table) {
-				table.setElement("x", x);
-				table.setElement("y", y);
-				table.assignMetaTable(MetaTable); //assign the metatable we've previously created to the table
-			});
+			RawStack stack(lua);
+			stack.push(lua.newTable().set("x", x).set("y", y));
+			EXPECT_TRUE(stack.assignMetaTable(MetaTable)); //assign the metatable we've previously created to the table
 		}
 
 		static int create(lua_State* lvm) {
@@ -760,7 +749,7 @@ TEST_F(StateTest, metatable) {
 		static int add(lua_State* lvm) {
 			State lua(lvm);
 			double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-			if (lua.getStackSize() >= 2) {
+			if (RawStack(lua).size() >= 2) {
 				//read 1st operand
 				lua.variables.withTableDo(1, [&x1, &y1](Table& table) {
 					table.readValue<double>("x", x1);
@@ -772,7 +761,7 @@ TEST_F(StateTest, metatable) {
 					table.readValue<double>("y", y2);
 				});
 				//pop the operands from the stack
-				lua.popStack(2);
+				RawStack(lua).pop(2);
 			}
 
 			createVectorTable(lua, x1 + x2, y1 + y2);
@@ -797,7 +786,7 @@ TEST_F(StateTest, metatable) {
 		EXPECT_TRUE(table.readValue<double>("y", v3y));
 	}, false);
 
-	EXPECT_EQ(script.getStackSize(), 0); //all requested values should be popped from the stack
+	EXPECT_EQ(RawStack(script).size(), 0); //all requested values should be popped from the stack
 	EXPECT_DOUBLE_EQ(v3x, 11.0);
 	EXPECT_DOUBLE_EQ(v3y, 22.0);
 }
@@ -813,16 +802,16 @@ TEST_F(StateTest, ctordtor) {
 		State script(State::LibBase);
 		//register functions
 		script.registerNativeFunction("createObject", [](lua_State* lvm) -> int {
-			State lua(lvm);
+			RawStack lua(lvm);
 			lua.createUserData<TestObject>();
 			lua.assignMetaTable(MetaTable); //assign the meta table to the userdata
 			return 1;
 		});
 		script.registerNativeFunction("translate", [](lua_State* lvm) -> int {
-			State lua(lvm);
-			TestObject* obj = reinterpret_cast<TestObject*>(lua.getArgument<void*>(1));
-			double x = lua.getArgument<double>(2);
-			double y = lua.getArgument<double>(3);
+			RawStack lua(lvm);
+			TestObject* obj = reinterpret_cast<TestObject*>(lua.get<void*>(1));
+			double x = lua.get<double>(2);
+			double y = lua.get<double>(3);
 			obj->translate(x, y);
 			return 0;
 		});
@@ -879,8 +868,8 @@ struct ThrowingConstructor {
 
 TEST_F(StateTest, createUserDataLeavesNothingWhenTheConstructorThrows) {
 	State script(State::LibNone);
-	EXPECT_THROW(script.createUserData<ThrowingConstructor>(), std::runtime_error);
-	EXPECT_EQ(script.getStackSize(), 0);
+	EXPECT_THROW(RawStack(script).createUserData<ThrowingConstructor>(), std::runtime_error);
+	EXPECT_EQ(RawStack(script).size(), 0);
 }
 
 } // namespace Lua

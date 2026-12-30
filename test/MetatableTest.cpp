@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Table.hpp>
 #include <luaembed/Bind.hpp>
@@ -32,9 +33,9 @@ TEST(MetatableTest, VectorUsage) {
     State lua(State::LibBase);
     lua.binding.type<Vector>("Vector");
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });
@@ -50,8 +51,8 @@ TEST(MetatableTest, IntBoxUsage) {
     State lua(State::LibBase);
     lua.binding.type<IntBox>("IntBox");
     lua.registerNativeFunction("createBox", [](lua_State* lvm) -> int {
-        State L(lvm);
-        int val = static_cast<int>(L.getArgument<int>(1));
+        RawStack L(lvm);
+        int val = static_cast<int>(L.get<int>(1));
         L.createObject<IntBox>(val);
         return 1;
     });
@@ -66,9 +67,9 @@ TEST(MetatableTest, VectorOtherOps) {
     State lua(State::LibBase);
     lua.binding.type<Vector>("Vector");
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });
@@ -103,9 +104,9 @@ TEST(MetatableTest, ErrorHandling_NilOperand) {
     State lua(State::LibBase);
     lua.binding.type<Vector>("Vector");
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });
@@ -120,9 +121,9 @@ TEST(MetatableTest, ErrorHandling_WrongType) {
     State lua(State::LibBase);
     lua.binding.type<Vector>("Vector");
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });
@@ -144,9 +145,9 @@ TEST(MetatableTest, ErrorHandling_StringOperand) {
     State lua(State::LibBase);
     lua.binding.type<Vector>("Vector");
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });
@@ -163,16 +164,16 @@ TEST(MetatableTest, ErrorHandling_TypeConfusion) {
     lua.binding.type<IntBox>("IntBox");
 
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });
 
     lua.registerNativeFunction("createBox", [](lua_State* lvm) -> int {
-        State L(lvm);
-        int val = static_cast<int>(L.getArgument<int>(1));
+        RawStack L(lvm);
+        int val = static_cast<int>(L.get<int>(1));
         L.createObject<IntBox>(val);
         return 1;
     });
@@ -187,9 +188,9 @@ TEST(MetatableTest, DivisionByZero) {
     State lua(State::LibBase);
     lua.binding.type<Vector>("Vector");
     lua.registerNativeFunction("createVector", [](lua_State* lvm) -> int {
-        State L(lvm);
-        float x = static_cast<float>(L.getArgument<double>(1));
-        float y = static_cast<float>(L.getArgument<double>(2));
+        RawStack L(lvm);
+        float x = static_cast<float>(L.get<double>(1));
+        float y = static_cast<float>(L.get<double>(2));
         L.createObject<Vector>(x, y);
         return 1;
     });

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/Options.hpp>
@@ -34,20 +35,14 @@ struct OptionsTest : ::testing::Test {
 	int topInside = -1;
 
 	OptionsTest() {
-		lua.registerMethod("moveTo", [this](State& s) -> int {
-			const int top = s.getStackSize();
-			Options opts(s.getState(), 3);
+		lua.binding.function("moveTo", [this](LuaRef, LuaRef, Options opts) {
+			const int top = RawStack(lua).size();
 			last.velocity = opts.get("velocity", 1.0);
 			last.mode = opts.get<std::string>("mode", "linear");
 			last.id = opts.get<std::optional<int>>("id");
-			topInside = s.getStackSize() - top; // reads leave the stack as they found it
-			return 0;
+			topInside = RawStack(lua).size() - top; // reads leave the stack as they found it
 		});
-		lua.registerMethod("needsMode", [](State& s) -> int {
-			Options opts(s.getState(), 1);
-			Stack<std::string>::push(s.getState(), opts.get<std::string>("mode"));
-			return 1;
-		});
+		lua.binding.function("needsMode", [](Options opts) { return opts.get<std::string>("mode"); });
 	}
 
 	void run(const char* src) { ASSERT_EQ(lua.loadAndExecuteScript(src), Status::Ok) << lastMessage(log); }
@@ -128,12 +123,10 @@ TEST_F(OptionsTest, ReadsRaw) {
 
 TEST_F(OptionsTest, BorrowedStringsLiveForTheCall) {
 	std::string seen;
-	lua.registerMethod("label", [&seen](State& s) -> int {
-		Options opts(s.getState(), 1);
+	lua.binding.function("label", [&seen](Options opts) {
 		const std::string_view text = opts.get<std::string_view>("text");
 		const char* fallback = opts.get("other", "none");
 		seen = std::string(text) + "/" + fallback;
-		return 0;
 	});
 	run("label({ text = 'hello' })");
 	EXPECT_EQ(seen, "hello/none");

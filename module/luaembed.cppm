@@ -26,6 +26,7 @@ module;
 #include <luaembed/FieldProxy.hpp>
 #include <luaembed/LuaRef.hpp>
 #include <luaembed/PoolAllocator.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/Registry.hpp>
 #include <luaembed/ScriptError.hpp>
 #include <luaembed/Stack.hpp>
@@ -88,6 +89,7 @@ using ::Lua::Args;
 using ::Lua::resolve;
 
 // Stack interface
+using ::Lua::RawStack;
 using ::Lua::Stack;
 using ::Lua::pushToStack;
 using ::Lua::getStackValue;

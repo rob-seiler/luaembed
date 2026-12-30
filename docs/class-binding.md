@@ -668,7 +668,7 @@ into the member, as `operator=` would. Hosts reading a reference via
 `variables.read<T*>` get the address of the referenced object.
 
 To hand Lua a new object from a [native function](embedding-functions.md), use
-`lua.createObject<T>(args...)`: it constructs a `T` on top of the stack, owned
+`Lua::RawStack(L).createObject<T>(args...)`: it constructs a `T` on top of the stack, owned
 by Lua.
 
 ## Smart pointers

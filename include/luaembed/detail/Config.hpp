@@ -41,7 +41,7 @@
 #  define LUAEMBED_LUA_VERSION_NUM 505
 #endif
 
-// lua_pushexternalstring — Lua 5.5. Gates State::pushExternalString and
+// lua_pushexternalstring — Lua 5.5. Gates RawStack::pushExternalString and
 // Basics::pushExternalString (transferOwnership works on both versions).
 #if LUAEMBED_LUA_VERSION_NUM >= 505
 #  define LUAEMBED_HAS_EXTERNAL_STRINGS 1

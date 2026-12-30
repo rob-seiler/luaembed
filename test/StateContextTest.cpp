@@ -106,22 +106,20 @@ TEST(StateContextTest, BorrowedVmMemoryLimitOutlivesTheWrapper) {
 }
 
 // A State around a foreign coroutine only borrows the VM, which outlives the
-// State: registerMethod is refused (its closure would outlive the callback),
-// registerNativeFunction still works.
-TEST(StateContextTest, RegisterMethodIsRefusedOnABorrowedVM) {
+// State: a function it registers keeps working after it.
+TEST(StateContextTest, NativeFunctionOutlivesAStateOnABorrowedVM) {
 	lua_State* L = luaL_newstate();
 	ASSERT_NE(L, nullptr);
 	luaL_openlibs(L);
 	lua_State* co = lua_newthread(L); // anchored on L's stack
 	{
 		State wrapper(co);
-		EXPECT_THROW(wrapper.registerMethod("m", [](State&) { return 0; }), std::logic_error);
 		wrapper.registerNativeFunction("n", [](lua_State* s) -> int {
 			lua_pushinteger(s, 5);
 			return 1;
 		});
 	}
-	EXPECT_EQ(luaL_dostring(L, "assert(m == nil and n() == 5)"), LUA_OK);
+	EXPECT_EQ(luaL_dostring(L, "assert(n() == 5)"), LUA_OK);
 	lua_close(L);
 }
 

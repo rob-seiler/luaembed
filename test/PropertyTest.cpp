@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 
@@ -244,7 +245,7 @@ TEST_F(PropertyTest, BadValueNamesPropertyAndLine) {
 	// A method argument reads as before.
 	text = message("r:drive(5)");
 	EXPECT_EQ(text.find("script:3: bad argument #1 to 'drive' (luaembed."), 0u) << text;
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

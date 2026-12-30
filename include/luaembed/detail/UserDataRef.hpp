@@ -12,9 +12,10 @@
 //
 // The layouts are told apart by block size: referenceBlockSize<T>() is chosen
 // so that it never equals sizeof(T). That keeps the owned layout identical to
-// a plain placement-new userdata — code that reads createUserData'd objects
-// through a raw void* keeps working — and costs one lua_rawlen per typed
-// access instead of an extra indirection or a second metatable.
+// a plain placement-new userdata — code that reads objects made with
+// RawStack::createUserData through a raw void* keeps working — and costs one
+// lua_rawlen per typed access instead of an extra indirection or a second
+// metatable.
 
 #include "../Basics.hpp"
 #include "../Synchronize.hpp"

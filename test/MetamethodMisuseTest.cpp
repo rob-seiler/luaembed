@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/ArrayView.hpp>
@@ -118,9 +119,9 @@ TEST_F(MetamethodMisuseTest, EveryReachableFunctionSurvivesHostileArguments) {
 		lua.variables.write("shared", std::make_shared<Victim>());
 		std::string longText(100, 'x');
 #if LUAEMBED_HAS_EXTERNAL_STRINGS
-		lua.pushExternalString(longText);
+		RawStack(lua).pushExternalString(longText);
 		lua.transferOwnership(std::move(longText));
-		lua.popStack(1);
+		RawStack(lua).pop(1);
 #else
 		lua.transferOwnership(std::move(longText));
 #endif

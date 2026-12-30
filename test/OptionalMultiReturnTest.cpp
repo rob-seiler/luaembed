@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 
@@ -240,9 +241,9 @@ TEST_F(OptionalMultiReturnTest, OptionalClassProperty_ReadsCopyThatSurvivesReset
 TEST_F(OptionalMultiReturnTest, OptionalInNativeFunction) {
 	State lua(State::LibBase);
 	lua.registerNativeFunction("double", [](lua_State* lvm) -> int {
-		State L(lvm);
-		auto v = L.getArgument<std::optional<int>>(1);
-		L.pushToStack(v ? std::optional<int>(*v * 2) : std::nullopt);
+		RawStack L(lvm);
+		auto v = L.get<std::optional<int>>(1);
+		L.push(v ? std::optional<int>(*v * 2) : std::nullopt);
 		return 1;
 	});
 	run(lua, "a = double(21); b = double(nil); c = (double() == nil)");

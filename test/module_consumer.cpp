@@ -15,6 +15,8 @@
 
 import luaembed;
 
+struct lua_State; // the C API type native functions take
+
 namespace {
 
 int testReadWriteVariable() {
@@ -26,8 +28,8 @@ int testReadWriteVariable() {
 
 int testNativeFunctionRoundtrip() {
     Lua::State lua;
-    lua.registerMethod("score", [](Lua::State& s) -> int {
-        return s.setReturnValue(42);
+    lua.registerNativeFunction("score", [](lua_State* L) -> int {
+        return Lua::RawStack(L).push(42);
     });
     lua.loadAndExecuteScript("y = score()");
     auto y = lua.variables.read<int>("y");

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 
@@ -422,7 +423,7 @@ TEST_F(InheritanceTest, BaseMustBeRegistered) {
 	State lua(State::LibBase);
 	auto mt = lua.binding.type<Circle>("Circle");
 	EXPECT_THROW(mt.base<Shape>(), std::logic_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 class LiveChainTest : public InheritanceTest {

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include "TestSupport.hpp"
@@ -29,7 +30,7 @@ TEST_F(GarbageCollectionTest, FullCollectionRunsPendingFinalizers) {
 	)");
 	lua.collectGarbage();
 	EXPECT_EQ(lua.variables.read<int>("finalized"), 1);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(GarbageCollectionTest, ReachableValuesSurvive) {

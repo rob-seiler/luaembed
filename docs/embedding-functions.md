@@ -62,16 +62,17 @@ log("info", "position", 42, nil)  -- [info] position 42 nil
 
 ## Plain C-style callbacks: `registerNativeFunction`
 
-For code written against the Lua C API there is `registerNativeFunction`. It takes the same signature as a raw `lua_CFunction`.
+For code written against the Lua C API there is `registerNativeFunction`. It takes the same signature as a raw `lua_CFunction`; [`Lua::RawStack`](#typed-access-to-the-stack-luarawstack) reads the arguments and pushes the results.
 
 ```c++
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <chrono>
 #include <thread>
 
 int luaSleep(lua_State* lvm) {
-    Lua::State lua(lvm);
-    const int sleepTime = lua.getArgument<int>(1);
+    Lua::RawStack stack(lvm);
+    const int sleepTime = stack.get<int>(1);
     std::this_thread::sleep_for(std::chrono::seconds(sleepTime));
     return 0;
 }
@@ -86,13 +87,14 @@ int main() {
 }
 ```
 
-**Exceptions.** Give the function as a template argument, as above, whenever it is known at compile time: a C++ exception it throws (`getArgument` throws for a wrong argument type) then becomes a Lua error with the exception's message, like in bound functions. The runtime form `registerNativeFunction("sleep", luaSleep)` registers the function as is; an exception escaping it bypasses Lua's error handling, loses its message (the call fails with "C++ exception escaped a native function") and, inside a coroutine, makes `coroutine.resume` return `false` with an arbitrary error value and leaves the coroutine unusable. Use the runtime form only for functions that do not throw, or whose pointer is known only at run time.
+**Exceptions.** Give the function as a template argument, as above, whenever it is known at compile time: a C++ exception it throws (`RawStack::get` throws for a wrong argument type) then becomes a Lua error with the exception's message, like in bound functions. The runtime form `registerNativeFunction("sleep", luaSleep)` registers the function as is; an exception escaping it bypasses Lua's error handling, loses its message (the call fails with "C++ exception escaped a native function") and, inside a coroutine, makes `coroutine.resume` return `false` with an arbitrary error value and leaves the coroutine unusable. Use the runtime form only for functions that do not throw, or whose pointer is known only at run time.
 
 ## Carrying state through upvalues: `registerNativeFunctionWithUpvalues`
 
-If your callback needs access to an object, attach it as an upvalue. Inside the function you read it back via `getUpValue`. A pointer travels as light userdata: read it as `void*` (or `const void*`) and cast it back. `getUpValue<User*>` would expect a bound `User` object instead.
+If your callback needs access to an object, attach it as an upvalue. Inside the function you read it back via `RawStack::upvalue`. A pointer travels as light userdata: read it as `void*` (or `const void*`) and cast it back. `upvalue<User*>` would expect a bound `User` object instead.
 
 ```c++
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <iostream>
 
@@ -101,8 +103,8 @@ struct User {
 };
 
 int sayHello(lua_State* lvm) {
-    Lua::State lua(lvm);
-    const auto* user = static_cast<const User*>(lua.getUpValue<const void*>(1));
+    Lua::RawStack stack(lvm);
+    const auto* user = static_cast<const User*>(stack.upvalue<const void*>(1));
     std::cout << "Hello " << user->name << std::endl;
     return 0;
 }
@@ -119,20 +121,40 @@ int main() {
 }
 ```
 
-## Reading the arguments yourself: `registerMethod`
+## Typed access to the stack: `Lua::RawStack`
 
-`registerMethod` takes a `std::function<int(State&)>` that reads its arguments by position. For a variable number of arguments, [`Lua::Arguments`](#any-number-of-arguments-luaarguments) is the simpler way. Use `registerMethod` for a number of results known only at run time:
+`Lua::RawStack` reads arguments and pushes results in a function written against the C API, as in the two examples above. It refers to the `lua_State` and owns nothing. The rest of LuaEmbed does not need it; one use is a number of results known only at run time:
 
+<!-- snippet-prelude
+#include <vector>
+std::vector<double> readSensor(int id);
+-->
 ```c++
-lua.registerMethod("countTo", [](Lua::State& s) -> int {
-    const int last = s.getArgument<int>(1);
-    int results = 0;
-    for (int i = 1; i <= last; ++i) results += s.setReturnValue(i);
-    return results;
-});
+#include <luaembed/RawStack.hpp>
+#include <lua/lua.hpp>
+
+int samples(lua_State* L) {
+    Lua::RawStack stack(L);
+    const std::vector<double> values = readSensor(stack.get<int>(1));
+    const int count = static_cast<int>(values.size());
+    luaL_checkstack(L, count, "too many samples");   // Lua guarantees room for 20 values
+    for (double value : values) stack.push(value);
+    return count;                                     // local a, b, c = samples(1)
+}
 ```
 
-`setReturnValue` pushes its arguments onto the stack and returns the count — exactly what Lua expects as the return value of a C callback. Unlike the other ways, the callback belongs to the `State` that registered it.
+| `RawStack` | |
+|---|---|
+| `size()`, `type(i)` | number of values, type of one |
+| `get<T>(i)`, `upvalue<T>(i)` | read a value or an upvalue; another type raises `bad argument #1 to 'samples' (number expected, got string)` |
+| `ref(i)`, `values()` | `LuaRef` to a value, all values as `Lua::Value` |
+| `push(a, b, ...)`, `pop(n)` | push values and return their number, remove the top `n` |
+| `pushGlobal(name)`, `setGlobal(name)` | push a global, pop the top value into one |
+| `createObject<T>(...)` | a new object of a bound class |
+| `createUserData<T>(...)`, `assignMetaTable(name)` | userdata with a metatable of your own |
+| `pushExternalString(s)` | a string without a copy, see [External strings](external-strings.md) |
+
+Indices are Lua's: 1 is the first argument, -1 the value on top.
 
 ## Raising errors
 
@@ -143,12 +165,10 @@ An exception thrown from a registered or bound function becomes an ordinary Lua 
 #include <string>
 -->
 ```c++
-lua.registerMethod("moveTo", [](Lua::State& s) -> int {
-    const double velocity = s.getArgument<double>(1);
+lua.binding.function("moveTo", [](double velocity) {
     if (velocity <= 0.0) {
         throw Lua::ScriptError("moveTo: velocity must be positive, got " + std::to_string(velocity));
     }
-    return 0;
 });
 ```
 
@@ -164,22 +184,21 @@ Named, optional arguments are often passed as a table: `moveTo(x, y, { velocity 
 void moveTo(double x, double y, double velocity, const std::string& mode, std::optional<int> id);
 -->
 ```c++
+#include <luaembed/Bind.hpp>
 #include <luaembed/Options.hpp>
 
-lua.registerMethod("moveTo", [](Lua::State& s) -> int {
-    Lua::Options opts(s.getState(), 3);
-    moveTo(s.getArgument<double>(1), s.getArgument<double>(2),
+lua.binding.function("moveTo", [](double x, double y, Lua::Options opts) {
+    moveTo(x, y,
            opts.get("velocity", 1.0),                 // default if missing
            opts.get<std::string>("mode"),             // required
            opts.get<std::optional<int>>("id"));       // may be missing
-    return 0;
 });
 ```
 
 - The argument is a table, or nil / missing for no options: every option then takes its default. Anything else raises `bad argument #3 to 'moveTo' (table expected, got number)`.
 - A wrong or missing required option raises `motion:4: bad option 'velocity' to 'moveTo' (number expected, got string)`, with the script's position; a script can catch it with `pcall`.
 - Values convert as arguments do: `2.5` is no `int`, a string no number. A default is used only for a missing option, never for one of the wrong type. Fields are read raw (no metamethods).
-- `Lua::Options` is also a parameter type for bound functions and methods: `void configure(int axis, Lua::Options opts)` takes the argument at its position.
+- `Lua::Options` takes the argument at its position, in functions, lambdas and methods.
 - `Options` refers to the argument's stack slot: use it only during the call, like a `std::string_view` parameter. Strings read as `const char*` or `std::string_view` stay valid as long.
 
 ## Lua functions as callbacks: `std::function` parameters
@@ -232,7 +251,7 @@ mt.method<&Events::onLimitExceeded>("onLimitExceeded");
 events:onLimitExceeded(function(value) print("force too high: " .. value) end)
 ```
 
-The argument must be a function; anything else raises `bad argument #1 to 'onLimitExceeded' (function expected, got number)`. Take `std::optional<std::function<...>>` to accept nil as well. `getArgument<std::function<...>>(i)` reads one in a `registerMethod` callback.
+The argument must be a function; anything else raises `bad argument #1 to 'onLimitExceeded' (function expected, got number)`. Take `std::optional<std::function<...>>` to accept nil as well. `RawStack::get<std::function<...>>(i)` reads one in a C function.
 
 **Calling.** Arguments are pushed with `Stack<Args>`; the result is read as `executeFunctionReturning` reads it: strictly (a string is no number), `void` ignores whatever the function returns, `std::optional<T>` accepts nil, a `std::tuple` reads several results. Each call runs protected under the State's limits: the instruction budget, `interrupt()` and the memory limit stop a callback as they stop any script.
 
@@ -261,7 +280,7 @@ Calls follow the same thread rule as the State itself: invoke the `std::function
 
 ## Several signatures under one name
 
-A `registerMethod` callback reads its arguments by hand, so one function can already accept different argument types. For typed C++ functions, `binding.function` and the `method`, `staticFunction` and `constructor` of a bound class take several signatures under one Lua name; each call picks the best match by C++'s overload rules, or raises an error listing the candidates:
+`binding.function` and the `method`, `staticFunction` and `constructor` of a bound class take several signatures under one Lua name; each call picks the best match by C++'s overload rules, or raises an error listing the candidates:
 
 <!-- snippet-prelude
 int parse(const char* text);
@@ -314,8 +333,7 @@ code in between left the stack balanced.
 |---|---|
 | `binding.function` | The usual case: a C++ function, or a lambda with or without captures |
 | `Lua::Arguments` parameter | The same, with any number of arguments |
-| `registerMethod` | Function works with positions itself, e.g. to return a variable number of results |
-| `registerNativeFunction` | Function is written against the Lua C API |
+| `registerNativeFunction` | Function is written against the Lua C API, or works on the stack with `Lua::RawStack`, e.g. to return a variable number of results |
 | `registerNativeFunctionWithUpvalues` | The same, and needs a fixed C++ object (passed by pointer) |
 | `std::function` parameter | A script passes a function for C++ to call now or later (callbacks, handlers) |
 | Overloads (`binding.function<&f, &g>`) | One Lua name for several typed C++ signatures |

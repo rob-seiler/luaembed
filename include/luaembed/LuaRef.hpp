@@ -28,7 +28,7 @@ class CallbackCall; // Function.hpp
  * @brief Strong reference to a Lua value (any type), held from C++.
  *
  * The value stays alive as long as the LuaRef (or a copy) exists. Made by
- * State::makeRef, Variables::ref, State::load, field() or as a parameter of a
+ * RawStack::ref, Variables::ref, State::load, field() or as a parameter of a
  * bound function (Stack<LuaRef>); pushed back wherever a value is pushed
  * (executeFunction arguments, Table::setElement, return values).
  *

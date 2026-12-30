@@ -16,8 +16,8 @@ class UuidPluginTest : public ::testing::Test {};
 
 // Helper: register the build's plugin dir on the state's cpath so that
 // require("uuid") can locate the native module. Operates on a caller-owned
-// State because State is non-movable (registerMethod captures `this` in Lua
-// closures — see the State header for rationale).
+// State because State is non-movable (see the State header for the
+// rationale).
 //
 // Lua's package.cpath patterns match the platform-specific shared-library
 // extension: .dll on Windows, .so elsewhere (including macOS — Lua's default

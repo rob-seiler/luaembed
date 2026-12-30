@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <lua/lua.hpp>
@@ -38,7 +39,7 @@ TEST(HostSafetyTest, StringReadOfANumberIsAMismatch) {
 	ASSERT_EQ(lua.loadAndExecuteScript("lut = { 1.5, 2.5 } c = 42"), Status::Ok);
 	EXPECT_THROW(((void)lua.variables.readTable<std::string, double>("lut")), TypeMismatchException);
 	EXPECT_TRUE((lua.variables.readTableIfMatching<std::string, double>("lut").empty()));
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // A C++ exception escaping a raw native function has no Lua status (-1, or
@@ -51,7 +52,7 @@ TEST(HostSafetyTest, ThrowingNativeFunctionIsARuntimeError) {
 	EXPECT_NE(lastMessage(log).find("C++ exception escaped a native function"), std::string::npos)
 	    << lastMessage(log);
 	EXPECT_EQ(lua.executeFunction("boom"), Status::RuntimeError);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::Ok); // the State stays usable
 }
 
@@ -83,7 +84,7 @@ TEST(HostSafetyTest, CatchingNativeFunctionKeepsTheMessage) {
 	EXPECT_NE(lua.variables.read<std::string>("err2").value_or("").find("native detail"), std::string::npos);
 	EXPECT_EQ(lua.variables.read<bool>("still"), std::optional<bool>(true));
 	EXPECT_EQ(lua.variables.read<int>("u"), std::optional<int>(7));
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // The runtime overload in a coroutine: resume reports failure with an
@@ -101,21 +102,19 @@ TEST(HostSafetyTest, RawNativeFunctionThrowingInACoroutine) {
 	EXPECT_EQ(lua.variables.read<bool>("ok"), std::optional<bool>(false));
 	EXPECT_EQ(lua.loadAndExecuteScript("coroutine.wrap(raw)()"), Status::RuntimeError);
 	EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::Ok);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
-// A registerMethod callback that registers further methods while it runs:
-// the running callback must not be moved under its own feet.
-TEST(HostSafetyTest, RegisterMethodFromInsideACallback) {
+// A bound function that registers further functions while it runs: the
+// running callable must stay in place.
+TEST(HostSafetyTest, RegisterFunctionFromInsideACallback) {
 	State lua(State::LibBase);
-	// A small, nothrow-movable capture lives inside the std::function itself,
-	// so moving the function (container growth) moves the capture too.
 	int tag = 64; // not const: that would need no capture
-	lua.registerMethod("grow", [&lua, tag](State& s) -> int {
+	lua.binding.function("grow", [&lua, tag] {
 		for (int i = 0; i < 100; ++i) {
-			lua.registerMethod(("m" + std::to_string(i)).c_str(), [](State& t) { return t.setReturnValue(1); });
+			lua.binding.function(("m" + std::to_string(i)).c_str(), [] { return 1; });
 		}
-		return s.setReturnValue(tag); // reads its own capture after growing
+		return tag; // reads its own capture after growing
 	});
 	ASSERT_EQ(lua.loadAndExecuteScript("n = grow() + m99()"), Status::Ok);
 	EXPECT_EQ(lua.variables.read<int>("n"), std::optional<int>(65));
@@ -130,7 +129,7 @@ TEST(HostSafetyTest, LoadScriptWithInvalidKeyIsReported) {
 	EXPECT_EQ(lua.loadScript(nullKey, "x = 1"), Status::InvalidKey);
 	EXPECT_NE(lastMessage(log).find("invalid registry key"), std::string::npos) << lastMessage(log);
 	EXPECT_EQ(lua.loadScript(std::optional<std::string>{}, "x = 1"), Status::InvalidKey);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // The error object is stringified after the pcall returned.
@@ -144,7 +143,7 @@ TEST(HostSafetyTest, ErrorObjectWithFailingToString) {
 	EXPECT_EQ(lua.loadAndExecuteScript(
 	              "error(setmetatable({}, { __tostring = function() error('boom') end }))"),
 	          Status::RuntimeError);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // Host writes may exceed the memory limit (documented); the next protected
@@ -218,7 +217,7 @@ TEST(HostSafetyTest, IntegerScriptKeysDoNotHitRegistryReferences) {
 		EXPECT_EQ(destroyed, 0) << "an owned object was released early";
 		EXPECT_EQ(lua.loadAndExecuteScript("x = 1"), Status::Ok); // globals intact
 		EXPECT_EQ(lua.executeScript(ref), Status::Ok);
-		EXPECT_EQ(lua.getStackSize(), 0);
+		EXPECT_EQ(RawStack(lua).size(), 0);
 	}
 	EXPECT_EQ(destroyed, 1);
 }
@@ -228,7 +227,7 @@ TEST(HostSafetyTest, GenericReadOfACyclicTable) {
 	State lua(State::LibBase);
 	ASSERT_EQ(lua.loadAndExecuteScript("t = { a = 1 } t.self = t"), Status::Ok);
 	EXPECT_THROW((void)lua.variables.readTableGeneric("t"), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 
 	// Deep but finite nesting is copied.
 	ASSERT_EQ(lua.loadAndExecuteScript(
@@ -240,7 +239,7 @@ TEST(HostSafetyTest, GenericReadOfACyclicTable) {
 		level = &level->at(Value("n")).get<const std::map<Value, Value>&>();
 	}
 	EXPECT_EQ(depth, 40);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // Function, userdata and thread keys have no Value form: those entries are
@@ -256,7 +255,7 @@ TEST(HostSafetyTest, GenericReadSkipsUnrepresentableKeys) {
 	EXPECT_EQ(map.at(Value("f")), Value());
 	EXPECT_NO_THROW(lua.variables.write("copy", Value(map)));
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(copy.a == 1 and copy.f == nil)"), Status::Ok);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // A Value holding a table is pushed as a new table (nested ones too).
@@ -265,7 +264,7 @@ TEST(HostSafetyTest, PushingATableGenericCreatesATable) {
 	const std::map<Value, Value> inner{{Value("x"), Value(1)}};
 	const std::map<Value, Value> map{{Value("a"), Value(2)}, {Value("n"), Value(inner)}};
 	lua.variables.write("t", Value(map));
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(t.a == 2 and t.n.x == 1)"), Status::Ok);
 	EXPECT_EQ(lua.variables.readTableGeneric("t"), map);
 }
@@ -280,7 +279,7 @@ TEST(HostSafetyTest, NilAndNaNTableKeysAreRejected) {
 		EXPECT_THROW(table.writeGeneric({{Value(nan), Value(1)}}), std::invalid_argument);
 		table.setElement("ok", 1);
 	});
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(t.ok == 1)"), Status::Ok);
 }
 
@@ -298,16 +297,16 @@ TEST(HostSafetyTest, GlobalsWithAMetatableDoNotRunScriptCode) {
 	EXPECT_EQ(lua.variables.read<int>("missing"), std::nullopt);
 	lua.variables.write("y", 5);
 	lua.createTable("tbl", [](Table&) {});
-	lua.registerMethod("g", [](State&) { return 0; });
+	lua.binding.function("g", [] {});
 	lua.registerNativeFunction("h", [](lua_State*) { return 0; });
 	EXPECT_EQ(lua.executeFunction("f"), Status::Ok);
 	EXPECT_EQ(lua.variables.read<int>("y"), 5);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 
 	// _G itself replaced by a non-table.
 	ASSERT_EQ(lua.loadAndExecuteScript("rawset(_G, '_G', 5)"), Status::Ok);
 	lua.overrideLuaFunction("print", [](lua_State*) { return 0; });
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // Table reads are raw: a script table's __index is not run by the host.
@@ -325,26 +324,26 @@ TEST(HostSafetyTest, TableReadsDoNotRunMetamethods) {
 		table.withTableDo("missing", [&nestedCalled](Table&) { nestedCalled = true; });
 	}, false);
 	EXPECT_FALSE(nestedCalled);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // A callback that throws leaves the stack as it was before the call.
 TEST(HostSafetyTest, ThrowingTableCallbacksKeepTheStackBalanced) {
 	State lua(State::LibBase);
 	ASSERT_EQ(lua.loadAndExecuteScript("outer = { inner = {} }"), Status::Ok);
-	lua.pushGlobalToStack("outer");
+	RawStack(lua).pushGlobal("outer");
 	const auto throwing = [](Table&) { throw std::runtime_error("from the callback"); };
 	EXPECT_THROW(lua.variables.withTableDo(-1, [&throwing](Table& table) {
 		table.withTableDo("inner", throwing);
 	}), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 1);
-	lua.popStack(1);
+	EXPECT_EQ(RawStack(lua).size(), 1);
+	RawStack(lua).pop(1);
 
 	// Nested in a guarded call: no debug assertion while unwinding.
 	EXPECT_THROW(lua.variables.withTableDo("outer", [&throwing](Table& table) {
 		table.withTableDo("inner", throwing);
 	}, false), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // A host call gets only LUA_MINSTACK free slots: arguments beyond that must
@@ -359,7 +358,7 @@ TEST(HostSafetyTest, ManyHostCallArgumentsGrowTheStack) {
 		std::iota(args.begin(), args.end(), std::int64_t{1});
 		const auto expected = static_cast<std::int64_t>(count * (count + 1) / 2);
 		EXPECT_EQ(lua.executeFunctionWithArgsArrayReturning("sum", args.data(), args.size()), expected);
-		EXPECT_EQ(lua.getStackSize(), 0);
+		EXPECT_EQ(RawStack(lua).size(), 0);
 	}
 
 	// More than the stack can ever hold: reported, nothing pushed.
@@ -369,7 +368,7 @@ TEST(HostSafetyTest, ManyHostCallArgumentsGrowTheStack) {
 	          Status::StackOverflow);
 	ASSERT_FALSE(log.entries().empty());
 	EXPECT_EQ(log.entries().back().status, Status::StackOverflow);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // Room for many results is reserved too.
@@ -385,21 +384,21 @@ TEST(HostSafetyTest, ManyHostCallResultsGrowTheStack) {
 	ASSERT_TRUE(result.has_value());
 	EXPECT_EQ(std::get<0>(*result), 1);
 	EXPECT_EQ(std::get<24>(*result), 25);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // An argument push that throws takes the function and earlier arguments with it.
 TEST(HostSafetyTest, ThrowingArgumentPushKeepsTheStackBalanced) {
 	State lua(State::LibBase);
 	ASSERT_EQ(lua.loadAndExecuteScript("function f() end"), Status::Ok);
-	lua.pushGlobalToStack("f"); // unrelated value below the call
+	RawStack(lua).pushGlobal("f"); // unrelated value below the call
 	const std::map<Value, Value> nanKey{{Value(std::nan("")), Value(1)}};
 	EXPECT_THROW(lua.executeFunction("f", 1, 2, Value(nanKey)), std::invalid_argument);
-	EXPECT_EQ(lua.getStackSize(), 1);
+	EXPECT_EQ(RawStack(lua).size(), 1);
 	const Value badArgs[] = {Value(1), Value(nanKey)};
 	EXPECT_THROW(lua.executeFunctionWithArgsArray("f", badArgs, 2), std::invalid_argument);
-	EXPECT_EQ(lua.getStackSize(), 1);
-	lua.popStack(1);
+	EXPECT_EQ(RawStack(lua).size(), 1);
+	RawStack(lua).pop(1);
 }
 
 struct MBase { int v = 1; };
@@ -431,7 +430,7 @@ TEST(HostSafetyTest, ScriptEditedClassMetatablesDoNotBreakLaterBindings) {
 	mOtherMt.property<&MOther::w>("w");
 	EXPECT_EQ(lua.loadAndExecuteScript("local d = MDerived() assert(d.v == 1 and d.w == 2)"),
 	          Status::Ok);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

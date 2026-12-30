@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Table.hpp>
 #include <luaembed/Bind.hpp>
@@ -324,9 +325,9 @@ TEST(BindConstructorTest, NonCopyableType) {
     mt.constructor<int>();
 
     lua.registerNativeFunction("getId", [](lua_State* lvm) -> int {
-        State L(lvm);
-        Resource* res = L.getArgument<Resource*>(1);
-        L.pushToStack(res->id);
+        RawStack L(lvm);
+        Resource* res = L.get<Resource*>(1);
+        L.push(res->id);
         return 1;
     });
 
@@ -525,7 +526,7 @@ TEST(BindConstructorTest, ErrorHandling_NilArgument) {
 
     const char* src = "p = Point(nil, 2)";
     lua.loadAndExecuteScript(src);
-    // Just verify it doesn't crash; behavior depends on getArgument implementation
+    // Just verify it doesn't crash; behavior depends on Stack<T>::get
 }
 
 TEST(BindConstructorTest, ZeroSizedType) {
@@ -1242,7 +1243,7 @@ TEST(BindGlobalTableTest, AGlobalThatIsNoTableThrows) {
     EXPECT_THROW(mt.staticField("EPSILON", 0.5), std::runtime_error);
     EXPECT_THROW(lua.binding.function<&tableAnswerFn>("Point", "answer"), std::runtime_error);
     EXPECT_EQ(readVar<int>(lua, "Point"), 5);
-    EXPECT_EQ(lua.getStackSize(), 0);
+    EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // ============================================================================

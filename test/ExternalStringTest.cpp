@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Basics.hpp>
 #include <lua/lua.hpp>
@@ -92,7 +93,7 @@ TEST_F(ExternalStringTest, staticBufferWithNullDeallocator) {
 	EXPECT_EQ(len, kLen);
 	EXPECT_EQ(result, kStr) << "Lua should reference the original buffer, not a copy";
 
-	lua.popStack(1);
+	RawStack(lua).pop(1);
 }
 
 TEST_F(ExternalStringTest, deallocatorInvokedAtStateClose) {
@@ -137,14 +138,14 @@ TEST_F(ExternalStringTest, pushExternalStringFromStdStringOverload) {
 	// otherwise intern.
 	std::string s = "this is a sufficiently long std::string for external pushing";
 
-	lua.pushExternalString(s);
+	RawStack(lua).pushExternalString(s);
 
 	size_t len = 0;
 	const char* result = Basics::asString(lua.getState(), -1, &len);
 	EXPECT_EQ(len, s.size());
 	EXPECT_EQ(result, s.data()) << "Lua must reference the original std::string buffer";
 
-	lua.popStack(1);
+	RawStack(lua).pop(1);
 }
 
 TEST_F(ExternalStringTest, mapOutlivingState_noTransferNeeded) {
@@ -158,7 +159,7 @@ TEST_F(ExternalStringTest, mapOutlivingState_noTransferNeeded) {
 	{
 		State lua(State::LibNone);
 		for (const auto& [k, v] : dict) {
-			lua.pushExternalString(v);
+			RawStack(lua).pushExternalString(v);
 			lua_setglobal(lua.getState(), k.c_str());
 		}
 		EXPECT_EQ(lua.variables.read<std::string>("greeting"), dict.at("greeting"));
@@ -176,7 +177,7 @@ TEST_F(ExternalStringTest, transferOwnership_mapDiesBeforeStateButRefsStayValid)
 		};
 
 		for (const auto& [k, v] : dict) {
-			lua.pushExternalString(v);
+			RawStack(lua).pushExternalString(v);
 			lua_setglobal(lua.getState(), k.c_str());
 		}
 
@@ -200,7 +201,7 @@ TEST_F(ExternalStringTest, transferOwnership_worksForUnorderedMap) {
 		};
 
 		for (const auto& [k, v] : dict) {
-			lua.pushExternalString(v);
+			RawStack(lua).pushExternalString(v);
 			lua_setglobal(lua.getState(), k.c_str());
 		}
 
@@ -219,12 +220,12 @@ TEST_F(ExternalStringTest, pushExternalString_shortStringTakesCopyPath) {
 	State lua(State::LibNone);
 	std::string s = "short";
 
-	lua.pushExternalString(s);
+	RawStack(lua).pushExternalString(s);
 	const char* result = Basics::asString(lua.getState(), -1, nullptr);
 	EXPECT_NE(result, s.data())
 	    << "SBO strings must be copied into Lua, not externally referenced";
 
-	lua.popStack(1);
+	RawStack(lua).pop(1);
 }
 
 TEST_F(ExternalStringTest, transferOwnership_long_bufferStableAcrossSourceScope) {
@@ -237,7 +238,7 @@ TEST_F(ExternalStringTest, transferOwnership_long_bufferStableAcrossSourceScope)
 	{
 		std::string s = "long source string that takes the external pointer path";
 		originalPtr = s.data();
-		lua.pushExternalString(s);
+		RawStack(lua).pushExternalString(s);
 		lua_setglobal(lua.getState(), "longVal");
 		lua.transferOwnership(std::move(s));
 	}
@@ -245,7 +246,7 @@ TEST_F(ExternalStringTest, transferOwnership_long_bufferStableAcrossSourceScope)
 	const char* afterPtr = Basics::asString(lua.getState(), -1, nullptr);
 	EXPECT_EQ(afterPtr, originalPtr)
 	    << "transferOwnership must preserve the heap buffer Lua references";
-	lua.popStack(1);
+	RawStack(lua).pop(1);
 }
 
 TEST_F(ExternalStringTest, transferOwnership_long_dataSurvivesMemoryChurn) {
@@ -258,7 +259,7 @@ TEST_F(ExternalStringTest, transferOwnership_long_dataSurvivesMemoryChurn) {
 	State lua(State::LibNone);
 	{
 		std::string s = expected;
-		lua.pushExternalString(s);
+		RawStack(lua).pushExternalString(s);
 		lua_setglobal(lua.getState(), "longVal");
 		lua.transferOwnership(std::move(s));
 	}
@@ -277,7 +278,7 @@ TEST_F(ExternalStringTest, transferOwnership_singleStdStringShort_SBOPath) {
 	State lua(State::LibNone);
 	{
 		std::string s = "short";
-		lua.pushExternalString(s);
+		RawStack(lua).pushExternalString(s);
 		lua_setglobal(lua.getState(), "shortVal");
 		lua.transferOwnership(std::move(s));
 	}
@@ -292,7 +293,7 @@ TEST_F(ExternalStringTest, transferOwnership_singleStdStringLong_heapPath) {
 	State lua(State::LibNone);
 	{
 		std::string s = "this string is intentionally long enough to be heap allocated and bypass SBO";
-		lua.pushExternalString(s);
+		RawStack(lua).pushExternalString(s);
 		lua_setglobal(lua.getState(), "longVal");
 		lua.transferOwnership(std::move(s));
 	}

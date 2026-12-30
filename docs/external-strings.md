@@ -1,17 +1,17 @@
 # External strings and ownership transfer
 
-Lua 5.5 introduced `lua_pushexternalstring`, which lets Lua hold a reference to a string buffer the host owns — without copying the bytes. LuaEmbed wraps this as `pushExternalString` and pairs it with `transferOwnership` for the case where you want to hand the buffer's lifetime to Lua's garbage collector.
+Lua 5.5 introduced `lua_pushexternalstring`, which lets Lua hold a reference to a string buffer the host owns — without copying the bytes. LuaEmbed wraps this as `Lua::RawStack::pushExternalString` and pairs it with `transferOwnership` for the case where you want to hand the buffer's lifetime to Lua's garbage collector.
 
 > **Lua 5.5 only.** Built against Lua 5.4 (`LUAEMBED_LUA_VERSION=5.4`), `pushExternalString` does not exist (`LUAEMBED_HAS_EXTERNAL_STRINGS` is 0); `transferOwnership` is still available and simply keeps the container alive.
 
 ## When to care
 
-Most strings should just go through `variables.write` or `pushToStack`, both of which copy. External strings only pay off for:
+Most strings should just go through `variables.write`, which copies. External strings only pay off for:
 
 - **Large buffers** where a copy would be wasteful (log data, file contents, payloads).
 - **Long-lived strings** that already live in a stable container on the host side and outlive the Lua state, so referencing them is safe.
 
-If neither applies, prefer the copying APIs — they have no lifetime contract to honor.
+If neither applies, prefer copying — it has no lifetime contract to honor.
 
 ## Referencing a host-owned buffer
 
@@ -20,13 +20,15 @@ If neither applies, prefer the copying APIs — they have no lifetime contract t
 std::string loadHugePayload();
 -->
 ```c++
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 Lua::State lua(Lua::State::LibBase);
 std::string payload = loadHugePayload();  // many MB
 
-lua.pushExternalString(payload);          // no copy
-lua.setGlobalFromStack("payload");
+Lua::RawStack stack(lua);
+stack.pushExternalString(payload);        // no copy
+stack.setGlobal("payload");
 
 // payload must stay alive and unmodified until lua_close() runs
 // (or until ownership is transferred — see below).
@@ -41,7 +43,7 @@ Pushing a temporary by rvalue is explicitly deleted on the API to prevent accide
 
 <!-- snippet: skip -->
 ```c++
-lua.pushExternalString(std::string("oops"));  // does not compile
+stack.pushExternalString(std::string("oops"));  // does not compile
 ```
 
 ### SBO note
@@ -54,13 +56,15 @@ If you want to publish a string into Lua and *then* forget about it on the C++ s
 
 <!-- snippet-if LUAEMBED_HAS_EXTERNAL_STRINGS -->
 <!-- snippet-prelude
+#include <luaembed/RawStack.hpp>
 std::string loadHugePayload();
 -->
 ```c++
 std::string payload = loadHugePayload();
 
-lua.pushExternalString(payload);
-lua.setGlobalFromStack("payload");
+Lua::RawStack stack(lua);
+stack.pushExternalString(payload);
+stack.setGlobal("payload");
 lua.transferOwnership(std::move(payload));   // payload is moved-from
 ```
 
