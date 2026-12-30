@@ -21,6 +21,10 @@ enum AbortReason : std::uint8_t { AbortNone = 0, AbortInterrupted = 1, AbortBudg
 // enforces interrupt / instruction budget.
 void masterHook(lua_State* L, lua_Debug* ar);
 
+// The same limits for library functions that loop in C, without instructions
+// for the hook to count (luaembed_setmeter): the steps are on top of the stack.
+int meterLibrary(lua_State* L);
+
 // (Re)installs masterHook on the main thread (and @p thread, if another one)
 // with the mask/count the user hook and the budget need, or removes it.
 void applyHook(StateContext* ctx, lua_State* thread = nullptr) noexcept;

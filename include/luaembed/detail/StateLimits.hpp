@@ -71,7 +71,9 @@ public:
 	 *
 	 * Counted across nested calls and coroutines created while it is set;
 	 * enforced in steps of up to 1000 instructions. Once exceeded, the call
-	 * keeps failing even if the script catches the error with pcall. Its
+	 * keeps failing even if the script catches the error with pcall.
+	 * Pattern matching and the loops of the table library count too: one
+	 * step per pattern item or table element. Its
 	 * count hook costs roughly 25-35 % on tight loops (see
 	 * setInterruptible) and also serves interrupt().
 	 */

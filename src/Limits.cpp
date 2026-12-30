@@ -75,6 +75,26 @@ void abortEveryInstruction(StateContext* ctx, lua_State* L) {
 	}
 }
 
+[[noreturn]] void abortCall(StateContext* ctx, lua_State* L, AbortReason reason) {
+	ctx->abortReason = reason;
+	abortEveryInstruction(ctx, L);
+	luaL_error(L, reason == AbortInterrupted ? "script interrupted" : "instruction budget exceeded");
+	std::abort(); // luaL_error does not return
+}
+
+void checkInterrupt(StateContext* ctx, lua_State* L) {
+	if (ctx->interruptRequested.load(std::memory_order_relaxed)) abortCall(ctx, L, AbortInterrupted);
+}
+
+void spendBudget(StateContext* ctx, lua_State* L, std::uint64_t steps) {
+	if (ctx->instructionBudget == 0) return;
+	if (ctx->budgetLeft <= steps) {
+		ctx->budgetLeft = 0; // stays exhausted
+		abortCall(ctx, L, AbortBudget);
+	}
+	ctx->budgetLeft -= steps;
+}
+
 // Runs the user's debug hook; false (with @p what) if it threw. A C++
 // exception must not cross Lua: its catch (...) would make it status -1 and
 // leak the error object. Lua's own errors (a lua_longjmp*, caught as void*)
@@ -107,11 +127,7 @@ void masterHook(lua_State* L, lua_Debug* ar) {
 	// host runs unprotected (e.g. a metamethod) would go to the panic handler.
 	const bool protectedCall = ctx->protectedDepth > 0;
 	bool callUser = false;
-	if (protectedCall && ctx->interruptRequested.load(std::memory_order_relaxed)) {
-		ctx->abortReason = AbortInterrupted;
-		abortEveryInstruction(ctx, L);
-		luaL_error(L, "script interrupted");
-	}
+	if (protectedCall) checkInterrupt(ctx, L);
 
 	if (ar->event == LUA_HOOKCOUNT) {
 		// The thread's own count: an abort may have switched it to 1, and
@@ -124,15 +140,7 @@ void masterHook(lua_State* L, lua_Debug* ar) {
 		    lua_gethookcount(ctx->state) != 1) {
 			applyHook(ctx, L);
 		}
-		if (ctx->instructionBudget != 0 && protectedCall) {
-			if (ctx->budgetLeft <= static_cast<std::uint64_t>(step)) {
-				ctx->budgetLeft = 0; // stays exhausted
-				ctx->abortReason = AbortBudget;
-				abortEveryInstruction(ctx, L);
-				luaL_error(L, "instruction budget exceeded");
-			}
-			ctx->budgetLeft -= static_cast<std::uint64_t>(step);
-		}
+		if (protectedCall) spendBudget(ctx, L, static_cast<std::uint64_t>(step));
 		if (ctx->debugHook && (ctx->debugMask & LUA_MASKCOUNT) && ctx->debugCount > 0) {
 			ctx->debugCountLeft -= step;
 			if (ctx->debugCountLeft <= 0) {
@@ -158,6 +166,15 @@ void masterHook(lua_State* L, lua_Debug* ar) {
 		// call, where raising would end in the panic handler.
 		if (protectedCall) raiseCppException(L, what.c_str());
 	}
+}
+
+int meterLibrary(lua_State* L) {
+	const auto steps = static_cast<std::uint64_t>(lua_tointeger(L, -1));
+	StateContext* ctx = StateRegistry::find(L);
+	if (ctx == nullptr || ctx->protectedDepth == 0) return 0; // as in masterHook
+	if (ctx->interruptible || ctx->instructionBudget != 0) checkInterrupt(ctx, L);
+	spendBudget(ctx, L, steps);
+	return 0;
 }
 
 void applyHook(StateContext* ctx, lua_State* thread) noexcept {

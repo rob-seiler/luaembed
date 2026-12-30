@@ -71,10 +71,18 @@ file(GLOB SRC_FILES "${LUA_SRC_DIR}/*.c")
 # lua.c (the interpreter, with main) and luac.c (the compiler) are programs,
 # not part of the library.
 list(FILTER SRC_FILES EXCLUDE REGEX "/luac?\\.c$")
+# The string and table library count their loop steps for state.limits.
+include("${CMAKE_CURRENT_SOURCE_DIR}/metering.cmake")
+set(LUA_METERED_DIR "${CMAKE_CURRENT_BINARY_DIR}/metered")
+luaembed_meter_libraries("${LUA_SRC_DIR}" "${LUA_METERED_DIR}")
+list(FILTER SRC_FILES EXCLUDE REGEX "/(lstrlib|ltablib)\\.c$")
+list(APPEND SRC_FILES "${LUA_METERED_DIR}/lstrlib.c" "${LUA_METERED_DIR}/ltablib.c")
 target_sources(${PROJECT_NAME} PRIVATE ${SRC_FILES})
 # luaembed's read-only fast paths through Lua internals (#90): built with the
 # internal headers of this Lua, which stay unchanged.
-target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fastpath/luaembed_fastpath.cpp")
+target_sources(${PROJECT_NAME} PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/fastpath/luaembed_fastpath.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/fastpath/luaembed_meter.cpp")
 
 # Force C++ compilation of Lua sources. This makes Lua errors propagate as
 # C++ exceptions (luaconf.h: LUAI_THROW = throw when __cplusplus is defined),
@@ -275,7 +283,7 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/lua_cxx_extern_c.h
 
 # luaconf.h lives in src/, so the include path must reach it for the
 # force-include's '#include \"luaconf.h\"' to resolve.
-target_include_directories(${PROJECT_NAME} PRIVATE ${LUA_SRC_DIR})
+target_include_directories(${PROJECT_NAME} PRIVATE ${LUA_SRC_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/fastpath)
 
 # MSVC is set for cl and clang-cl alike (the compiler id of clang-cl is
 # Clang, but it takes cl's options, not -include).
