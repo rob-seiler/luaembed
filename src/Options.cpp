@@ -6,28 +6,28 @@
 
 namespace Lua {
 
-Options::Options(lua_State* L, int index) : m_state(L), m_index(0) {
+Options Stack<Options>::get(lua_State* L, int index) {
 	const int type = lua_type(L, index);
-	if (type == LUA_TTABLE) {
-		m_index = lua_absindex(L, index);
-	} else if (type != LUA_TNIL && type != LUA_TNONE) {
+	if (type == LUA_TTABLE) return Options(detail::OptionTable{L, lua_absindex(L, index)});
+	if (type != LUA_TNIL && type != LUA_TNONE) {
 		if (index > 0) detail::raiseArgumentType(L, index, "table");
 		luaL_error(L, "option table expected, got %s", luaL_typename(L, index));
 	}
+	return Options(detail::OptionTable{L, 0});
 }
 
 bool Options::pushField(const char* name) const {
-	luaL_checkstack(m_state, 2, "too many values to read an option");
-	if (m_index == 0) {
-		lua_pushnil(m_state);
+	luaL_checkstack(m_table.state, 2, "too many values to read an option");
+	if (m_table.index == 0) {
+		lua_pushnil(m_table.state);
 		return false;
 	}
-	lua_pushstring(m_state, name);
-	return lua_rawget(m_state, m_index) != LUA_TNIL;
+	lua_pushstring(m_table.state, name);
+	return lua_rawget(m_table.state, m_table.index) != LUA_TNIL;
 }
 
 void Options::raiseBadOption(const char* name, Basics::NativeFunction describer) const {
-	lua_State* L = m_state;
+	lua_State* L = m_table.state;
 	// Cold path: rerun the read as Stack<T>::get, protected, for the message
 	// an argument of that type would get ("number expected, got string").
 	const char* reason = nullptr;

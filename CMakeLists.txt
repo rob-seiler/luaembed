@@ -361,7 +361,10 @@ if(LUAEMBED_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/extern/googletest
 		"kept_control|KeptGlobal|LUAEMBED_MEMBER_TYPE=std::string|"
 		"arguments_not_last|Arguments|LUAEMBED_CASE=NOT_LAST|has to be the last parameter"
 		"arguments_constructor|Arguments|LUAEMBED_CASE=CONSTRUCTOR|a constructor cannot take Lua::Arguments"
-		"arguments_control|Arguments|LUAEMBED_CASE=CONTROL|")
+		"arguments_control|Arguments|LUAEMBED_CASE=CONTROL|"
+		"options_global|Options|LUAEMBED_CASE=GLOBAL|can only be a parameter of a bound function"
+		"options_result|Options|LUAEMBED_CASE=RESULT|can only be a parameter of a bound function"
+		"options_control|Options|LUAEMBED_CASE=CONTROL|")
 	foreach(variant ${LUAEMBED_COMPILE_FAIL_VARIANTS})
 		string(REPLACE "|" ";" parts "${variant}")
 		list(GET parts 0 cf_name)
