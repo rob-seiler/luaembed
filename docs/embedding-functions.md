@@ -198,7 +198,7 @@ lua.binding.function("moveTo", [](double x, double y, Lua::Options opts) {
 - The argument is a table, or nil / missing for no options: every option then takes its default. Anything else raises `bad argument #3 to 'moveTo' (table expected, got number)`.
 - A wrong or missing required option raises `motion:4: bad option 'velocity' to 'moveTo' (number expected, got string)`, with the script's position; a script can catch it with `pcall`.
 - Values convert as arguments do: `2.5` is no `int`, a string no number. A default is used only for a missing option, never for one of the wrong type. Fields are read raw (no metamethods).
-- `Lua::Options` takes the argument at its position, in functions, lambdas and methods.
+- `Lua::Options` takes the argument at its position, in functions, lambdas and methods. A function written against the C API reads it with `RawStack::get<Lua::Options>(i)`.
 - `Options` refers to the argument's stack slot: use it only during the call, like a `std::string_view` parameter. Strings read as `const char*` or `std::string_view` stay valid as long.
 
 ## Lua functions as callbacks: `std::function` parameters

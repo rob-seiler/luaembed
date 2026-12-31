@@ -12,6 +12,14 @@ struct lua_State;
 
 namespace Lua {
 
+namespace detail {
+/// Where the table of a Lua::Options parameter is on the stack.
+struct OptionTable {
+	lua_State* state;
+	int index; ///< absolute stack index; 0 for no table
+};
+} // namespace detail
+
 /**
  * @brief Reads an option table argument, `fn(a, b, { velocity = 10 })`,
  *        with defaults and uniform errors.
@@ -33,14 +41,17 @@ namespace Lua {
  * number. A default is used only for a missing (nil) option, never for one
  * of the wrong type. Fields are read raw (no metamethods).
  *
+ * The parameter is the only way to get one; a function written against the C
+ * API reads it as RawStack::get<Lua::Options>(3).
+ *
  * Options refers to the argument's stack slot: use it only during the call
  * that received it, like a std::string_view parameter. A borrowed string
  * (const char*, std::string_view) read from it stays valid as long.
  */
 class Options {
 public:
-	/// The option table at @p index of @p state (a table, nil or none).
-	Options(lua_State* state, int index);
+	/// Made by the binding for the call.
+	explicit Options(detail::OptionTable table) noexcept : m_table(table) {}
 
 	/// The required option @p name; std::optional<T> for one that may be missing.
 	template <typename T>
@@ -48,7 +59,7 @@ public:
 		using V = detail::remove_cvref_t<T>;
 		if constexpr (detail::is_optional_v<V>) {
 			if (!pushField(name)) {
-				Basics::popStack(m_state, 1);
+				Basics::popStack(m_table.state, 1);
 				return std::nullopt;
 			}
 			return V(read<typename V::value_type>(name));
@@ -62,7 +73,7 @@ public:
 	template <typename T>
 	[[nodiscard]] T get(const char* name, T fallback) const {
 		if (!pushField(name)) {
-			Basics::popStack(m_state, 1);
+			Basics::popStack(m_table.state, 1);
 			return fallback;
 		}
 		return read<T>(name);
@@ -76,9 +87,9 @@ private:
 	// it is not a V.
 	template <typename V>
 	V read(const char* name) const {
-		std::optional<V> value = Stack<V>::tryGet(m_state, -1);
+		std::optional<V> value = Stack<V>::tryGet(m_table.state, -1);
 		if (!value) raiseBadOption(name, &describeReadFailure<V>);
-		Basics::popStack(m_state, 1);
+		Basics::popStack(m_table.state, 1);
 		return std::move(*value);
 	}
 
@@ -92,18 +103,22 @@ private:
 
 	[[noreturn]] void raiseBadOption(const char* name, Basics::NativeFunction describer) const;
 
-	lua_State* m_state;
-	int m_index; // absolute; 0 for no table
+	detail::OptionTable m_table;
 };
 
 /// A Lua::Options parameter of a bound function; see Options.
 template <>
 struct Stack<Options> {
-	static Options get(lua_State* state, int index) { return Options(state, index); }
-	static std::optional<Options> tryGet(lua_State* state, int index) {
-		const Type type = Basics::getType(state, index);
-		if (type != Type::Table && type != Type::Nil && type != Type::None) return std::nullopt;
-		return Options(state, index);
+	/// Raises a Lua error unless the value is a table, nil or none.
+	static Options get(lua_State* state, int index);
+	// Host-side reads (a global, a result) use tryGet and pop the value: the
+	// Options would refer to a slot that is gone.
+	template <typename U = Options>
+	static std::optional<U> tryGet(lua_State*, int) {
+		static_assert(detail::dependent_false_v<U>,
+		              "luaembed: Lua::Options can only be a parameter of a bound function; "
+		              "read a table elsewhere as Lua::LuaRef");
+		return std::nullopt;
 	}
 	template <typename U = Options>
 	static void push(lua_State*, const U&) {

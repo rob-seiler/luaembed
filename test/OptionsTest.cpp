@@ -10,11 +10,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 // Lua::Options: option table arguments with defaults and uniform errors.
 
 namespace Lua {
 namespace {
+
+static_assert(!std::is_constructible_v<Options, lua_State*, int>);
 
 using Status = LuaError::Status;
 
@@ -130,6 +133,33 @@ TEST_F(OptionsTest, BorrowedStringsLiveForTheCall) {
 	});
 	run("label({ text = 'hello' })");
 	EXPECT_EQ(seen, "hello/none");
+}
+
+// A function written against the C API reads it from the stack.
+int reach(lua_State* L) {
+	RawStack stack(L);
+	const Options opts = stack.get<Options>(2);
+	return stack.push(stack.get<double>(1) * opts.get("scale", 1.0));
+}
+
+TEST_F(OptionsTest, InANativeFunction) {
+	lua.registerNativeFunction<&reach>("reach");
+	run("assert(reach(3, { scale = 2 }) == 6 and reach(3) == 3)");
+	EXPECT_NE(fails("reach(3, 4)").find("bad argument #2 to 'reach' (table expected, got number)"),
+	          std::string::npos)
+		<< lastMessage(log);
+}
+
+// Behind std::optional, and among the arguments of Lua::Arguments.
+TEST_F(OptionsTest, InsideOtherParameters) {
+	lua.binding.function("scaled", [](std::optional<Options> opts) {
+		return opts ? opts->get("scale", 1.0) : -1.0;
+	});
+	run("assert(scaled({ scale = 2 }) == 2 and scaled() == -1)");
+	lua.binding.function("last", [](Arguments args) {
+		return args.get<Options>(args.size()).get("scale", 1.0);
+	});
+	run("assert(last(1, 2, { scale = 4 }) == 4)");
 }
 
 struct Robot {
