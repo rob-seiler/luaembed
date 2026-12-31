@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/Basics.hpp>
@@ -62,11 +63,11 @@ TEST(TypeSafetyTest, CheckUserData_WrongType_ThrowsError) {
 
     // Register a function that tries to use Counter as Point
     lua.registerNativeFunction("testWrongType", [](lua_State* lvm) -> int {
-        State L(lvm);
+        RawStack L(lvm);
         // This should throw a Lua error (luaL_checkudata behavior)
         // It will NEVER return nullptr - it longjmps on mismatch
-        Point* p = L.getArgument<Point*>(1);
-        L.pushToStack(p->x);
+        Point* p = L.get<Point*>(1);
+        L.push(p->x);
         return 1;
     });
 
@@ -83,10 +84,10 @@ TEST(TypeSafetyTest, CheckUserData_NilValue_ThrowsError) {
     mt.constructor<float, float>();
 
     lua.registerNativeFunction("testNil", [](lua_State* lvm) -> int {
-        State L(lvm);
+        RawStack L(lvm);
         // luaL_checkudata throws Lua error on nil, never returns nullptr
-        Point* p = L.getArgument<Point*>(1);
-        L.pushToStack(p->x);
+        Point* p = L.get<Point*>(1);
+        L.push(p->x);
         return 1;
     });
 
@@ -103,10 +104,10 @@ TEST(TypeSafetyTest, CheckUserData_NumberValue_ThrowsError) {
     mt.constructor<float, float>();
 
     lua.registerNativeFunction("testNumber", [](lua_State* lvm) -> int {
-        State L(lvm);
+        RawStack L(lvm);
         // luaL_checkudata throws Lua error on wrong type
-        Point* p = L.getArgument<Point*>(1);
-        L.pushToStack(p->x);
+        Point* p = L.get<Point*>(1);
+        L.push(p->x);
         return 1;
     });
 
@@ -123,9 +124,9 @@ TEST(TypeSafetyTest, CheckUserData_StringValue_ThrowsError) {
     mt.constructor<float, float>();
 
     lua.registerNativeFunction("testString", [](lua_State* lvm) -> int {
-        State L(lvm);
-        Point* p = L.getArgument<Point*>(1);
-        L.pushToStack(p->x);
+        RawStack L(lvm);
+        Point* p = L.get<Point*>(1);
+        L.push(p->x);
         return 1;
     });
 
@@ -145,17 +146,17 @@ TEST(TypeSafetyTest, CheckUserData_MultipleTypes) {
 
     // Function that accepts Point
     lua.registerNativeFunction("getX", [](lua_State* lvm) -> int {
-        State L(lvm);
-        Point* p = L.getArgument<Point*>(1);
-        L.pushToStack(p->x);
+        RawStack L(lvm);
+        Point* p = L.get<Point*>(1);
+        L.push(p->x);
         return 1;
     });
 
     // Function that accepts Counter
     lua.registerNativeFunction("getValue", [](lua_State* lvm) -> int {
-        State L(lvm);
-        Counter* c = L.getArgument<Counter*>(1);
-        L.pushToStack(c->value);
+        RawStack L(lvm);
+        Counter* c = L.get<Counter*>(1);
+        L.push(c->value);
         return 1;
     });
 
@@ -260,11 +261,11 @@ TEST(TypeSafetyTest, Documentation_CheckUserDataNeverReturnsNull) {
     mt.constructor<float, float>();
 
     lua.registerNativeFunction("safeFunction", [](lua_State* lvm) -> int {
-        State L(lvm);
-        Point* p = L.getArgument<Point*>(1); // Uses checkUserData internally
+        RawStack L(lvm);
+        Point* p = L.get<Point*>(1); // Uses checkUserData internally
         // No need for: if (p == nullptr) { ... }
         // If we reach here, p is ALWAYS valid
-        L.pushToStack(p->x + p->y);
+        L.push(p->x + p->y);
         return 1;
     });
 
@@ -287,12 +288,12 @@ TEST(TypeSafetyTest, Documentation_AsUserDataCanReturnNull) {
     State lua(State::LibBase);
 
     lua.registerNativeFunction("tryGetUserdata", [](lua_State* lvm) -> int {
-        State L(lvm);
+        RawStack L(lvm);
         void* ud = Basics::asUserData(lvm, 1);
         if (ud == nullptr) {
-            L.pushToStack(false); // Not userdata
+            L.push(false); // Not userdata
         } else {
-            L.pushToStack(true); // Is userdata (but we don't know what type!)
+            L.push(true); // Is userdata (but we don't know what type!)
         }
         return 1;
     });

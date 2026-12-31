@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <luaembed/Bind.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include "TestSupport.hpp"
@@ -63,7 +64,7 @@ TEST(CallableTest, AFreeFunctionBecomesAGlobal) {
 	lua.binding.function<&doubled>("doubled");
 	lua.loadAndExecuteScript("x = doubled(21)");
 	EXPECT_EQ(readVar<int>(lua, "x"), 42);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(CallableTest, OverloadsBecomeOneGlobal) {
@@ -96,7 +97,7 @@ TEST(CallableTest, LambdaWithCapture) {
 	EXPECT_DOUBLE_EQ(readVar<double>(lua, "a"), 5.0);
 	EXPECT_DOUBLE_EQ(readVar<double>(lua, "b"), 10.0);
 	EXPECT_EQ(calls, 2);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(CallableTest, LambdaInATable) {
@@ -105,7 +106,7 @@ TEST(CallableTest, LambdaInATable) {
 	lua.binding.function<&doubled>("Util", "doubled");
 	lua.loadAndExecuteScript("x = Util.inc(Util.doubled(3))");
 	EXPECT_EQ(readVar<int>(lua, "x"), 7);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(CallableTest, MutableStateStaysWithTheFunction) {
@@ -169,21 +170,21 @@ TEST(CallableTest, EmptyFunctionsAreRefused) {
 	EXPECT_THROW(lua.binding.function("f", std::function<int()>{}), std::invalid_argument);
 	int (*null)(int) = nullptr;
 	EXPECT_THROW(lua.binding.function("f", null), std::invalid_argument);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(CallableTest, AThrowingCopyLeavesTheStackClean) {
 	State lua(State::LibBase);
 	const ThrowsOnCopy callable;
 	EXPECT_THROW(lua.binding.function("f", callable), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(CallableTest, AGlobalThatIsNoTableThrows) {
 	State lua(State::LibBase);
 	lua.variables.write("Util", 5);
 	EXPECT_THROW(lua.binding.function("Util", "f", [] { return 1; }), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(CallableTest, DestroyedWhenUnreachable) {

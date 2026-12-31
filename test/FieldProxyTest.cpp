@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/LuaRef.hpp>
 
@@ -23,7 +24,7 @@ struct FieldProxyTest : ::testing::Test {
 	State lua{State::LibBase};
 
 	void run(const char* src) { ASSERT_EQ(lua.loadAndExecuteScript(src), Status::Ok); }
-	int top() { return lua.getStackSize(); }
+	int top() { return RawStack(lua).size(); }
 };
 
 // The proxy is for one expression: no member works on an lvalue.

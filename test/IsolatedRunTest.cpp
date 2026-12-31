@@ -2,6 +2,7 @@
 
 #include <luaembed/Bind.hpp>
 #include <luaembed/IsolatedRun.hpp>
+#include <luaembed/RawStack.hpp>
 #include <lua/lua.hpp>
 
 #include "TestSupport.hpp"
@@ -246,7 +247,7 @@ TEST(IsolatedRunTest, ChunkGetsItsEnvironmentBack) {
 	EXPECT_EQ(lua.variables.read<int>("z"), std::nullopt);
 	EXPECT_EQ(lua.executeFunction(chunk), Status::Ok);
 	EXPECT_EQ(lua.variables.read<int>("z"), std::optional<int>(1));
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // From the host's side: one chunk, run again and again, tries every way to
@@ -323,7 +324,7 @@ TEST(IsolatedRunTest, NotAChunkThrows) {
 	ASSERT_TRUE(print.has_value());
 	IsolatedRun run(lua);
 	EXPECT_THROW((void)run.execute(*print), std::logic_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST(IsolatedRunTest, RunsAChunkStrippedOfDebugInfo) {
@@ -345,7 +346,7 @@ TEST(IsolatedRunTest, RunsAChunkStrippedOfDebugInfo) {
 	ASSERT_TRUE(inner.has_value());
 	IsolatedRun run(lua);
 	EXPECT_THROW((void)run.executeReturning<int>(*inner), std::logic_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/LuaRef.hpp>
@@ -45,7 +46,7 @@ TEST_F(TableBuilderTest, NestedTableInOneExpression) {
 		assert(math.type(result.cycleId) == "integer")
 		assert(result.measurements.Fmax == 12.5 and result.measurements[1] == "first")
 	)");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(TableBuilderTest, EmptyOptionalLeavesTheFieldOut) {
@@ -86,8 +87,8 @@ TEST_F(TableBuilderTest, BoundUserdataAsValue) {
 }
 
 TEST_F(TableBuilderTest, ReturnedFromABoundFunction) {
-	lua.registerMethod("makeResult", [](State& s) {
-		return s.setReturnValue(s.newTable().set("ok", false).set("reason", "timeout"));
+	lua.binding.function("makeResult", [this] {
+		return lua.newTable().set("ok", false).set("reason", "timeout");
 	});
 	check("local r = makeResult(); assert(r.ok == false and r.reason == 'timeout')");
 }
@@ -107,7 +108,7 @@ TEST_F(TableBuilderTest, SetMetatableByName) {
 		local mt = getmetatable(result)
 		assert(mt and mt.__name == "CommandResult")
 	)");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(TableBuilderTest, SetMetatableRefusesNonTables) {
@@ -116,14 +117,14 @@ TEST_F(TableBuilderTest, SetMetatableRefusesNonTables) {
 	LuaRef m = lua.variables.ref("m");
 	EXPECT_THROW((void)m.setMetatable("rx.CommandResult"), TypeMismatchException);
 	EXPECT_THROW((void)LuaRef{}.setMetatable("rx.CommandResult"), TypeMismatchException);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(TableBuilderTest, InvalidKeyThrowsAndKeepsTheTable) {
 	LuaRef t = lua.newTable().set("a", 1);
 	EXPECT_THROW(t.set(LuaRef{}, 2), std::invalid_argument); // nil key
 	EXPECT_EQ(t.field<int>("a"), 1);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

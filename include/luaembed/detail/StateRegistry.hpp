@@ -56,9 +56,6 @@ struct StateContext {
 	WarningState     warning;
 	bool             tracebackEnabled = false; // opt-in pcall message handler (Diagnostics::setTracebackEnabled)
 	std::string      pendingTraceback;         // set by the msgh, consumed by State::popErrorFromStack
-	// Set when the State that registered methods dies while the VM lives on:
-	// its registerMethod closures must not dispatch any more (dispatchMethod).
-	bool             methodsDetached = false;
 	// Liveness token LuaRefs hold weakly; made on the first ref, gone with
 	// the context (src/LuaRef.cpp).
 	std::shared_ptr<void> refToken;

@@ -23,7 +23,7 @@ namespace Lua {
  * Usage patterns:
  *  - "cleanup" — construct after pushing; the dtor restores at scope end:
  *      @code
- *      pushGlobalToStack(name);
+ *      lua_getglobal(m_state, name);
  *      StackGuard guard(m_state);   // pops the value on any exit
  *      // ... work that may throw ...
  *      @endcode

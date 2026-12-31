@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 
@@ -90,7 +91,7 @@ TEST_F(FunctionParamTest, CalledDuringTheCall) {
 		n = sched:forEach(3, function(i, name) seen[i] = name end)
 		assert(n == 3 and seen[1] == "item1" and seen[3] == "item3")
 	)");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(FunctionParamTest, ArgumentMustBeAFunction) {
@@ -133,16 +134,14 @@ TEST_F(FunctionParamTest, WrongResultType) {
 	EXPECT_EQ(sched.caught->message.raw(), "callback: result 1: number expected, got string");
 	run("r = sched:tryCall(function() end)");
 	EXPECT_EQ(sched.caught->message.raw(), "callback: result 1: number expected, got nil");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(FunctionParamTest, TupleAndOptionalResults) {
-	lua.registerMethod("pair", [](State& s) -> int {
-		const auto f = s.getArgument<std::function<std::tuple<int, std::optional<std::string>>()>>(1);
+	lua.binding.function("pair", [this](std::function<std::tuple<int, std::optional<std::string>>()> f) {
 		const auto [n, label] = f();
-		s.variables.write("n", n);
-		s.variables.write("label", label.value_or("none"));
-		return 0;
+		lua.variables.write("n", n);
+		lua.variables.write("label", label.value_or("none"));
 	});
 	run("pair(function() return 7, 'seven' end)");
 	EXPECT_EQ(readVar<int>(lua, "n"), 7);
@@ -162,7 +161,7 @@ TEST_F(FunctionParamTest, StoredAndCalledLater) {
 	sched.runTicks();
 	sched.ticks.front()();
 	EXPECT_EQ(readVar<int>(lua, "count"), 2);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(FunctionParamTest, StoredErrorThrowsAndIsNotReported) {
@@ -175,7 +174,7 @@ TEST_F(FunctionParamTest, StoredErrorThrowsAndIsNotReported) {
 		EXPECT_NE(e.error().message.raw().find(":1: late"), std::string::npos);
 	}
 	EXPECT_TRUE(log.entries().empty());
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(FunctionParamTest, StoredWithTraceback) {
@@ -238,7 +237,7 @@ TEST_F(FunctionParamTest, CalledWhileACoroutineRuns) {
 		assert(co(10) == "done")
 		assert(table.concat(log, ",") == "before 1,tick,after 10,tick", table.concat(log, ","))
 	)");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(FunctionParamTest, CallbackCannotYield) {

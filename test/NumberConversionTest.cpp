@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/Value.hpp>
@@ -141,8 +142,8 @@ TEST_F(NumberConversionTest, PropertySetters) {
 
 TEST_F(NumberConversionTest, NativeFunctionArguments) {
 	lua.registerNativeFunction("half", [](lua_State* lvm) -> int {
-		State L(lvm);
-		return L.setReturnValue(L.getArgument<int>(1) / 2);
+		RawStack L(lvm);
+		return L.push(L.get<int>(1) / 2);
 	});
 	run("assert(half(8) == 4 and half(8.0) == 4)");
 	fails("half(8.5)", "number has no integer representation");
@@ -169,14 +170,14 @@ TEST_F(NumberConversionTest, HostReadsReturnNulloptInsteadOfConverting) {
 	run("function f() return 2.5 end");
 	EXPECT_EQ(lua.executeFunctionReturning<int>("f"), std::nullopt);
 	EXPECT_EQ(lua.executeFunctionReturning<double>("f"), 2.5);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 
 	run("function whole() return 2.0 end; function zero() return -0.0 end; function str() return '2' end");
 	EXPECT_EQ(lua.executeFunctionReturning<int>("whole"), 2);
 	EXPECT_EQ(lua.executeFunctionReturning<int>("zero"), 0);
 	EXPECT_EQ(lua.executeFunctionReturning<int>("str"), std::nullopt);
 	EXPECT_EQ(lua.executeFunctionReturning<std::uint8_t>("whole"), 2);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(NumberConversionTest, TableReadsCheckTheSubtype) {
@@ -192,7 +193,7 @@ TEST_F(NumberConversionTest, TableReadsCheckTheSubtype) {
 	EXPECT_THROW(((void)lua.variables.readTable<std::string, int>("t")), TypeMismatchException);
 	const auto ints = lua.variables.readTableIfMatching<std::string, int>("t");
 	EXPECT_EQ(ints, (std::map<std::string, int>{{"a", 1}, {"c", 3}}));
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(NumberConversionTest, GenericKeepsTheSubtype) {

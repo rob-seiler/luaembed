@@ -350,10 +350,7 @@ TEST_F(ArrayViewTest, IndexConversionMayDropTheView) {
 	std::array<int, 3> data{1, 2, 3};
 	auto view = std::make_unique<ArrayView<int>>(data.data(), data.size());
 	lua.variables.write("v", *view);
-	lua.registerMethod("drop", [&view](State&) {
-		view.reset();
-		return 0;
-	});
+	lua.binding.function("drop", [&view] { view.reset(); });
 	run(R"(
 		local key = setmetatable({}, {__tostring = function() drop() return "odd" end})
 		ok, message = pcall(function() v[key] = 1 end)

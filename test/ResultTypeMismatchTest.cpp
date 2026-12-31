@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 
@@ -42,7 +43,7 @@ TEST_F(ResultTypeMismatchTest, SingleResultNamesFunctionPositionAndTypes) {
 	EXPECT_EQ(lastStatus(), Status::ResultTypeMismatch);
 	EXPECT_EQ(log.entries().back().category, LuaError::Category::Runtime);
 	EXPECT_EQ(lastMessage(), "executeFunctionReturning: 'evaluate': result 1: number expected, got nil");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(ResultTypeMismatchTest, IntegerRangeAndRepresentation) {
@@ -52,7 +53,7 @@ TEST_F(ResultTypeMismatchTest, IntegerRangeAndRepresentation) {
 	EXPECT_NE(lastMessage().find("integer"), std::string::npos) << lastMessage();
 	EXPECT_EQ(lua.executeFunctionReturning<std::int8_t>("big"), std::nullopt);
 	EXPECT_EQ(lastStatus(), Status::ResultTypeMismatch);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(ResultTypeMismatchTest, TupleReportsTheFirstFailingElement) {
@@ -60,7 +61,7 @@ TEST_F(ResultTypeMismatchTest, TupleReportsTheFirstFailingElement) {
 	using Result = std::tuple<double, std::optional<bool>, std::optional<std::string>>;
 	EXPECT_EQ(lua.executeFunctionReturning<Result>("evaluate"), std::nullopt);
 	EXPECT_EQ(lastMessage(), "executeFunctionReturning: 'evaluate': result 2: boolean expected, got string");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(ResultTypeMismatchTest, MissingStrictTrailingResult) {
@@ -97,7 +98,7 @@ TEST_F(ResultTypeMismatchTest, BoundClassNamesTheClass) {
 	EXPECT_EQ(lua.executeFunctionReturning<Widget*>("f"), std::nullopt);
 	EXPECT_EQ(lastStatus(), Status::ResultTypeMismatch);
 	EXPECT_NE(lastMessage().find("result 1:"), std::string::npos) << lastMessage();
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(ResultTypeMismatchTest, ThrowingHandlerLeavesTheStackClean) {
@@ -105,9 +106,9 @@ TEST_F(ResultTypeMismatchTest, ThrowingHandlerLeavesTheStackClean) {
 	run("function f() return 1, 'x' end");
 	using Pair = std::tuple<int, int>;
 	EXPECT_THROW((void)lua.executeFunctionReturning<Pair>("f"), LuaException);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_THROW((void)lua.executeFunctionReturning<bool>("f"), LuaException);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

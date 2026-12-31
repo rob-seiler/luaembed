@@ -14,7 +14,6 @@
 #include "ErrorHandling.hpp"
 #include "WarningHandling.hpp"
 #include "detail/CallGuard.hpp"
-#include "detail/CreateObject.hpp"
 #include "detail/CString.hpp"
 #include "detail/Config.hpp"
 #include "detail/StateRegistry.hpp"
@@ -28,7 +27,6 @@
 #include <string>
 #include <string_view>
 #include <tuple>
-#include <deque>
 #include <vector>
 #include <functional>
 #include <memory>
@@ -56,7 +54,6 @@ constexpr uint32_t bit(uint32_t n) { return 1 << n; }
 class State {
 public:
 	using NativeFunction = Basics::NativeFunction;
-	using Method = std::function<int(State&)>;
 	using DebugHook = std::function<void(State&, const DebugInfo&)>;
 
 	typedef std::function<void(Table&)> TableFunction;
@@ -143,7 +140,7 @@ public:
 	 * leaves the VM open. LuaRefs made through such a State become unusable
 	 * when its last wrapper goes (they throw std::logic_error, and their
 	 * registry slots stay until the VM closes): keep the wrapper alive as
-	 * long as its refs. registerMethod is refused on a borrowed VM. Construction throws (registry-insert OOM): the main
+	 * long as its refs. Construction throws (registry-insert OOM): the main
 	 * thread is closed before propagating; sub-threads are left untouched.
 	 */
 	State(lua_State* state);
@@ -158,12 +155,8 @@ private:
 
 public:
 	State(const State&) = delete;
-	// Move is deleted on purpose. registerMethod() captures `this` as an
-	// upvalue inside a Lua C-closure; once moved, every previously registered
-	// closure still points at the moved-from State, so dispatching any Lua-
-	// registered method would access a stale object. Fixing that correctly
-	// would require re-binding every closure on move — out of scope for the
-	// resource-owning API. Wrap in std::unique_ptr<State> if movability is
+	// Move is deleted on purpose: the facades (binding, diagnostics, limits)
+	// refer to this object. Wrap in std::unique_ptr<State> if movability is
 	// needed.
 	State(State&&) = delete;
 	State& operator=(const State&) = delete;
@@ -218,7 +211,6 @@ public:
 	 */
 	void addModuleSearchPath(const std::string& pattern, bool forNativeModule = false);
 
-
 	/**
 	 * @brief Global-variable and global-table access.
 	 *
@@ -241,7 +233,7 @@ public:
 	/**
 	 * @brief Register @p Func, known at compile time, so that a C++ exception
 	 *        it throws becomes a Lua error with the exception's message
-	 *        (as for bound functions and registerMethod).
+	 *        (as for bound functions).
 	 *
 	 * Upvalues work as for the runtime overload: lua_upvalueindex(1) is the
 	 * first of @p numUpValues pushed before the call.
@@ -257,31 +249,9 @@ public:
 	*/
 	template <typename... Args>
 	void registerNativeFunctionWithUpvalues(const char* name, NativeFunction func, Args... args) {
-		(pushToStack(args), ...);  // Push all arguments to the Lua stack
+		(Stack<Args>::push(m_state, args), ...);
 		registerNativeFunction(name, func, sizeof...(args));
 	}
-
-	/**
-	 * @brief Register a C++ callable to be callable from Lua under `name`.
-	 *
-	 * For functions that read their arguments themselves, e.g. a variable
-	 * number of them. With fixed parameters, `binding.function` is simpler:
-	 * `lua.binding.function("scale", [k](double x) { return x * k; });`
-	 *
-	 * \throws std::logic_error if called on a borrowed State (one constructed
-	 *         from an existing lua_State*). The closure captures `this` and the
-	 *         callback list is instance-local, so only the State that owns the
-	 *         lua_State may register methods. Also if this State only borrows
-	 *         its VM (wraps a coroutine of a VM luaembed did not create): the VM
-	 *         would keep the function after the State and its callback died.
-	 *
-	 * If this State is destroyed while another wrapper keeps the VM running,
-	 * calling the function from Lua raises a Lua error instead.
-	 *
-	 * The callback gets this State, or, when called from a coroutine, a
-	 * State for that coroutine (its arguments are on the coroutine's stack).
-	 */
-	void registerMethod(const char* name, Method method);
 
 	/**
 	 * @brief Override an existing lua function with the given native function to be callable from Lua
@@ -401,9 +371,6 @@ public:
 	/// the array and hash parts (lua_createtable).
 	[[nodiscard]] LuaRef newTable(int arraySize = 0, int fieldCount = 0);
 
-	/// Reference the value at stack @p index (stack unchanged); see LuaRef.
-	[[nodiscard]] LuaRef makeRef(int index) const { return LuaRef::fromStack(m_state, index); }
-
 	/**
 	 * @brief Call a Lua function by name. Reports a Runtime-category error
 	 *        if the name is not a function or if the call fails, and returns
@@ -436,12 +403,12 @@ public:
 		if (rc != LuaError::Status::Ok) return rc;
 		if constexpr (detail::is_nothrow_push_v<T>) {
 			for (size_t i = 0; i < numArgs; ++i) {
-				pushToStack<T>(args[i]);
+				Stack<T>::push(m_state, args[i]);
 			}
 		} else {
 			StackGuard pushGuard(m_state); // see executeFunction
 			for (size_t i = 0; i < numArgs; ++i) {
-				pushToStack<T>(args[i]);
+				Stack<T>::push(m_state, args[i]);
 			}
 			pushGuard.release();
 		}
@@ -521,67 +488,6 @@ public:
 	}
 #endif // LUAEMBED_HAS_SPAN
 
-	template <typename... Args>
-	int setReturnValue(Args... args) {
-		(pushToStack(args), ...);  // Push all arguments to the Lua stack
-		return sizeof...(args);
-	}
-
-	/**
-	 * @brief Create a new userdata object managed by lua
-	 * The userdata object is allocated on the lua stack and can be accessed by the script. It is automatically freed when it
-	 * is not used anymore (garbage collection).
-	 * 
-	 * @tparam T The type of the userdata object
-	 * @tparam Args Constructor argument types
-	 * @return The userdata object
-	*/
-	template <class T, typename... Args>
-	T* createUserData(Args&&... args) {
-		return detail::constructUserData<T>(m_state, std::forward<Args>(args)...);
-	}
-
-	/**
-	 * @brief Construct an object of a bound class in a new userdata on top of
-	 *        the stack, with the class's metatable; Lua owns it.
-	 *
-	 * @throws std::logic_error if the class is not registered
-	 *         (@ref Binding::add, @ref Binding::type).
-	*/
-	template <class T, typename... Args>
-	T* createObject(Args&&... args) {
-		return detail::createObject<T>(m_state, std::forward<Args>(args)...);
-	}
-
-	// ---- Low level: the Lua stack -------------------------------------------
-	// getType, pushGlobalToStack, setGlobalFromStack, getStackSize, popStack,
-	// getStackValue, pushToStack and getState work on Lua's stack directly, for
-	// code next to the Lua C API. Everything else is reached without it:
-	// `variables`, LuaRef, `binding` and executeFunctionReturning.
-
-	/**
-	 * @brief Get the type of a value on the stack
-	*/
-	Type getType(int index = -1) const;
-
-	/**
-	 * @brief Access a global scope variable from the script and push it to the stack
-	 * @param name The name of the variable
-	 * @return The type of the variable
-	*/
-	Type pushGlobalToStack(const char* name);
-
-	/**
-	 * @brief Writes the stack value into the global variable given by name
-	 * @param name The name of the variable to write into
-	*/
-	void setGlobalFromStack(const char* name);
-
-	/**
-	 * @brief Get the number of values on the stack
-	*/
-	int getStackSize() const;
-
 	/**
 	 * @brief Run a full garbage collection cycle, finalizers (__gc) included.
 	 *
@@ -598,43 +504,10 @@ public:
 	bool collectGarbageStep(int kilobytes = 0);
 	
 	/**
-	 * @brief Pop a number of values from the stack
-	*/
-	void popStack(int numValues) { return Basics::popStack(m_state, numValues); }
-
-	/**
-	 * @brief Get a value from the stack
-	 * @param index The index of the value on the stack
-	 * @return The value
-	*/
-	template <typename T>
-	T getStackValue(int index) const { return Stack<T>::get(m_state, index); }
-	template <typename T>
-	T getArgument(int index) const { return Stack<T>::get(m_state, index); }
-
-	/**
-	 * @brief Get a value from the upvalue list
-	 * @param index The index of the value in the upvalue list
-	 * @return The value
-	*/
-	template <typename T>
-	T getUpValue(int index) const { return getStackValue<T>(Basics::calcUpValueIndex(index)); }
-
-	/**
-	 * @brief check if the value on the stack is of the given type
-	 * @param t The type to check against
-	 * @param index The index of the value on the stack
-	 * @return true if the value is of the given type, false otherwise
-	*/
-	bool isOfType(Type t, int index) const { return Basics::isOfType(m_state, t, index); }
-
-
-	/**
-	 * \brief create a new table with the given name
-	 * This method pushes a new table onto the stack and calls the given function.
-	 * If name is not null, the table will be added to the global scope with the given name.
-	 * If name is null, the table will be left on the stack.
-	 * @param name The name of the table in the global scope (if null the table will be left on the stack)
+	 * \brief create a new table as the global @p name
+	 * This method creates a new table, calls the given function with it and
+	 * then sets the global. For a table without a name, see newTable.
+	 * @param name The name of the table in the global scope (std::invalid_argument if null)
 	 * @param workOnTable The function to call
 	*/
 	void createTable(const char* name, TableFunction workOnTable);
@@ -648,37 +521,6 @@ public:
 	void createMetaTable(const char* name, TableFunction workOnTable);
 
 	/**
-	 * \brief assign a metatable to the table on top of the stack
-	 * This method assumes the table to work on is on top of the stack.
-	 * @param name The name of the metatable
-	 * @return true if the metatable was found and assigned, false otherwise
-	*/
-	bool assignMetaTable(const char* name);
-
-	/**
-	 * @brief Push a value to the stack
-	 * @param value The value to push
-	*/
-	template <typename T>
-	void pushToStack(T value) { return Stack<T>::push(m_state, value); }
-
-	/**
-	 * @brief Push a string by reference, without copying its bytes.
-	 *
-	 * The caller MUST guarantee that the buffer behind @p s outlives every Lua
-	 * reference to it — i.e. either until lua_close, or until transferOwnership
-	 * has handed the holding container to Lua's GC.
-	 *
-	 * @note Lua 5.5 only (lua_pushexternalstring; LUAEMBED_HAS_EXTERNAL_STRINGS).
-	 * @note Mutating @p s while Lua holds a reference is undefined behavior;
-	 *       Lua relies on string immutability for hash caching and interning.
-	 */
-#if LUAEMBED_HAS_EXTERNAL_STRINGS
-	void pushExternalString(const std::string& s);
-	void pushExternalString(std::string&&) = delete;
-#endif
-
-	/**
 	 * @brief Anchor a C++ object in this state's registry, transferring its
 	 *        lifetime to the Lua GC.
 	 *
@@ -688,7 +530,7 @@ public:
 	 * registry reference, which this API does not currently expose).
 	 *
 	 * Intended use: keep a container alive whose elements were previously
-	 * published via pushExternalString. After this call the original is
+	 * published via RawStack::pushExternalString. After this call the original is
 	 * moved-from; do not access it.
 	 *
 	 * @note @p T must not relocate its elements when move-constructed
@@ -715,22 +557,9 @@ public:
 		}
 	}
 
-
 	/**
-	 * @brief reads the complete stack
-	 * This method returns a simple list of all values on the stack. The values
-	 * are not removed from the stack and provided in the order they are on the stack.
-	 * 
-	 * @return A list of all values on the stack (given as Value objects)
+	 * \brief returns the internal lua state, for the Lua C API and RawStack
 	*/
-	std::vector<Value> getStack() {
-		return Debug::readStack(m_state);
-	}
-
-	/**
-	 * \brief returns the internal lua state
-	*/
-
 	lua_State* getState() const { return m_state; }
 
 	/**
@@ -771,8 +600,6 @@ private:
 	// Shared body of the VM-creating constructors.
 	void initOwned(Library libraries, const Policy& policy);
 	constexpr static const char* const HandleName = "StateHandle";
-
-	static int dispatchMethod(lua_State* state);
 
 	// Owner-only debug-hook plumbing behind Diagnostics::registerDebugHook.
 	// Kept on State because the hook trampoline builds a borrowed-view State
@@ -851,13 +678,13 @@ private:
 			std::optional<LuaError> error;
 			std::optional<T> result = readTupleFromTop<T>(
 				api, name, error, std::make_index_sequence<static_cast<std::size_t>(count)>{});
-			popStack(count); // before the report: a throwing handler leaves the stack clean
+			Basics::popStack(m_state, count); // before the report: a throwing handler leaves the stack clean
 			if (error) reportError(std::move(*error));
 			return result;
 		} else {
 			std::optional<T> result = Stack<T>::tryGet(m_state, -1);
 			if (result) {
-				popStack(1);
+				Basics::popStack(m_state, 1);
 				return result;
 			}
 			reportResultMismatch(api, name, &describeReadFailure<T>);
@@ -964,9 +791,6 @@ private:
 	bool                m_isMain = false;
 	StateContext*       m_context;
 	Registry            m_registry;
-	// A deque: a callback may register further methods while it runs, and
-	// push_back must not move the one being called.
-	std::deque<Method>  m_callbacks;
 
 public:
 	// Facade sub-objects. Declared last so their initializers see the already-

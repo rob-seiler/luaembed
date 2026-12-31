@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/LuaRef.hpp>
@@ -32,7 +33,7 @@ struct LuaRefTest : ::testing::Test {
 	MemoryLogger& log = lua.diagnostics.installLogger<MemoryLogger>();
 
 	void run(const char* src) { ASSERT_EQ(lua.loadAndExecuteScript(src), Status::Ok) << lastMessage(log); }
-	int top() { return lua.getStackSize(); }
+	int top() { return RawStack(lua).size(); }
 };
 
 // A C++ object owning a LuaRef, collected with its VM.
@@ -90,10 +91,10 @@ TEST_F(LuaRefTest, EmptyRefReadsAsNil) {
 
 TEST_F(LuaRefTest, MakeRefLeavesTheStack) {
 	run("v = 7");
-	lua.pushGlobalToStack("v");
-	LuaRef ref = lua.makeRef(-1);
+	RawStack(lua).pushGlobal("v");
+	LuaRef ref = RawStack(lua).ref(-1);
 	EXPECT_EQ(top(), 1);
-	lua.popStack(1);
+	RawStack(lua).pop(1);
 	EXPECT_EQ(ref.get<int>(), 7);
 }
 
@@ -127,10 +128,10 @@ TEST_F(LuaRefTest, ReleasingRefsFreesTheirRegistrySlots) {
 		(void)tmp;
 	}
 	const LuaRef again = lua.variables.ref("t");
-	lua.pushToStack(again);
+	RawStack(lua).push(again);
 	lua_State* L = lua.getState();
 	EXPECT_LT(luaL_len(L, LUA_REGISTRYINDEX), 50);
-	lua.popStack(1);
+	RawStack(lua).pop(1);
 }
 
 TEST_F(LuaRefTest, EqualityIsRaw) {
@@ -261,10 +262,7 @@ TEST_F(LuaRefTest, LoadUsesTheChunkName) {
 
 TEST_F(LuaRefTest, BoundFunctionTakesARefParameter) {
 	LuaRef handler;
-	lua.registerMethod("setHandler", [&handler](State& s) {
-		handler = s.getArgument<LuaRef>(1);
-		return 0;
-	});
+	lua.binding.function("setHandler", [&handler](const LuaRef& fn) { handler = fn; });
 	run("setHandler(function(v) return v * 2 end)");
 	EXPECT_EQ(handler.type(), Type::Function);
 	EXPECT_EQ(lua.executeFunctionReturning<int>(handler, 21), 42);
@@ -273,16 +271,13 @@ TEST_F(LuaRefTest, BoundFunctionTakesARefParameter) {
 TEST_F(LuaRefTest, BoundFunctionReturnsARef) {
 	run("stored = { 'kept' }");
 	LuaRef stored = lua.variables.ref("stored");
-	lua.registerMethod("getStored", [&stored](State& s) { return s.setReturnValue(stored); });
+	lua.binding.function("getStored", [&stored] { return stored; });
 	run("assert(getStored() == stored)");
 }
 
 TEST_F(LuaRefTest, RefMadeInsideACoroutineWorksOutside) {
 	LuaRef captured;
-	lua.registerMethod("capture", [&captured](State& s) {
-		captured = s.getArgument<LuaRef>(1);
-		return 0;
-	});
+	lua.binding.function("capture", [&captured](const LuaRef& value) { captured = value; });
 	run(R"(
 		local co = coroutine.create(function() capture({ n = 5 }) end)
 		assert(coroutine.resume(co))
@@ -336,9 +331,9 @@ TEST(LuaRefLifetime, RefHeldByAUserdataIsReleasedDuringClose) {
 	auto lua = std::make_unique<State>(State::LibBase);
 	lua->binding.type<Holder>("Holder");
 	ASSERT_EQ(lua->loadAndExecuteScript("t = {}"), Status::Ok);
-	Holder* holder = lua->createObject<Holder>();
+	Holder* holder = RawStack(*lua).createObject<Holder>();
 	holder->ref = lua->variables.ref("t");
-	lua->popStack(1); // the userdata is garbage now, collected at the latest by lua_close
+	RawStack(*lua).pop(1); // the userdata is garbage now, collected at the latest by lua_close
 	lua.reset(); // runs Holder's destructor inside lua_close
 	SUCCEED();
 }
@@ -446,9 +441,8 @@ TEST_F(LuaRefTest, ToStringRunsUnderTheLimits) {
 TEST(LuaRefToStringTest, WorksInACallbackWithoutTheBaseLibrary) {
 	State lua;
 	std::string line;
-	lua.registerMethod("print", [&line](State& s) {
-		for (int i = 1; i <= s.getStackSize(); ++i) line += s.getArgument<LuaRef>(i).toString() + ";";
-		return 0;
+	lua.binding.function("print", [&line](Arguments args) {
+		for (const LuaRef& value : args) line += value.toString() + ";";
 	});
 	ASSERT_EQ(lua.loadAndExecuteScript("print(1, 2.5, nil, 'x', false)"), LuaError::Status::Ok);
 	EXPECT_EQ(line, "1;2.5;nil;x;false;");

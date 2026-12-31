@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 
@@ -305,7 +306,7 @@ TEST_F(SmartPointerTest, NonOwningSharedPtrIsRejected) {
 	bind(lua);
 	const std::shared_ptr<Enemy> alias(std::shared_ptr<void>(), &g_static);
 	EXPECT_THROW(lua.variables.write("e", alias), std::invalid_argument);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 
 	run(lua, "ok, err = pcall(Enemy.nonOwning)");
 	EXPECT_FALSE(readVar<bool>(lua, "ok"));

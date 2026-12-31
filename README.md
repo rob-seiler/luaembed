@@ -79,9 +79,7 @@ int main() {
     Lua::State lua;
     lua.binding.add<Vec>();
 
-    lua.registerMethod("twice", [](Lua::State& s) -> int {
-        return s.setReturnValue(2.0 * s.getArgument<double>(1));
-    });
+    lua.binding.function("twice", [](double x) { return 2.0 * x; });
 
     lua.loadAndExecuteScript(R"(
         local v = Vec(3, 4)
@@ -233,7 +231,7 @@ std::string lua_version = Lua::Version::getLuaVersion().asString().data(); // "5
 
 ## Documentation
 
-- [Embedding C++ functions in Lua](docs/embedding-functions.md) — `binding.function` for functions and lambdas with capture, `registerMethod`, `registerNativeFunction`, `Options` for option table arguments, Lua functions as `std::function` parameters (callbacks).
+- [Embedding C++ functions in Lua](docs/embedding-functions.md) — `binding.function` for functions and lambdas with capture, `Arguments` for any number of arguments, `registerNativeFunction` and `RawStack` for code next to the C API, `Options` for option table arguments, Lua functions as `std::function` parameters (callbacks).
 - [Reading and writing values](docs/values-and-tables.md) — `variables.read` / `variables.write`, homogeneous and generic table reads, paths into nested tables (`variables["config"]["window"]["width"].get<int>()`), `LuaRef`, preloaded scripts, `variables.withTableDo`, zero-copy `ArrayView` (and `AnyArrayView` for element types known at runtime) for large buffers.
 - [Binding C++ classes to Lua](docs/class-binding.md) — `Lua::Describe<T>` and `binding.add<T>()`, auto-detected operators, constructors, methods, properties, static fields, overloads (best match by C++ rules), enums, inheritance, ownership semantics, cross-compiler-stable metatable names.
 - [Error handling and tracebacks](docs/error-handling.md) — `LuaError`, logger/handler slots, `LuaMessage` parsing, warnings, debug hooks, opt-in stack tracebacks via `setTracebackEnabled` with per-frame access.

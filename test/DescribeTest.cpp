@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <luaembed/Bind.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include "TestSupport.hpp"
@@ -163,7 +164,7 @@ TEST_F(DescribeTest, AddRegistersAClassWithItsBases) {
 	EXPECT_DOUBLE_EQ(readVar<double>(lua, "x"), 4.0);
 	EXPECT_EQ(readVar<Entity*>(lua, "wolf")->name, "Wolf"); // a base conversion
 	EXPECT_EQ(readVar<Enemy*>(lua, "wolf")->mood, Mood::Chasing);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(DescribeTest, BasesAreAddedRecursivelyAndOnce) {
@@ -203,7 +204,7 @@ TEST_F(DescribeTest, AddingAgainKeepsWhatScriptsAndHostAdded) {
 TEST_F(DescribeTest, AFailedDescriptionCanBeAddedAgain) {
 	failuresLeft = 1;
 	EXPECT_THROW(lua.binding.add<Fragile>(), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 	lua.binding.add<Fragile>();
 	run("v = Fragile():value()");
 	EXPECT_EQ(readVar<int>(lua, "v"), 3);
@@ -244,7 +245,7 @@ TEST_F(DescribeTest, HostWritesOfAnUnregisteredClassThrow) {
 	auto shared = std::make_shared<Vec>();
 	EXPECT_THROW(lua.variables.write("v", shared), std::logic_error);
 	EXPECT_EQ(shared.use_count(), 1);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 
 	lua.binding.add<Vec>();
 	lua.variables.write("v", shared);
@@ -254,10 +255,10 @@ TEST_F(DescribeTest, HostWritesOfAnUnregisteredClassThrow) {
 
 TEST_F(DescribeTest, CreateObjectLeavesTheObjectOnTheStack) {
 	lua.binding.add<Vec>();
-	Vec* created = lua.createObject<Vec>(1.0, 2.0);
-	EXPECT_EQ(lua.getStackSize(), 1);
-	EXPECT_EQ(lua.getStackValue<Vec*>(-1), created);
-	lua.popStack(1);
+	Vec* created = RawStack(lua).createObject<Vec>(1.0, 2.0);
+	EXPECT_EQ(RawStack(lua).size(), 1);
+	EXPECT_EQ(RawStack(lua).get<Vec*>(-1), created);
+	RawStack(lua).pop(1);
 }
 
 } // namespace

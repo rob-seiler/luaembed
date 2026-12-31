@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <luaembed/Validity.hpp>
@@ -134,7 +135,7 @@ TEST_F(CollectionBindingTest, StringAndIntegerKeysPickTheirIndexer) {
 		assert(modules[1.5] == nil)              -- no integer, no Value indexer
 		assert(modules[true] == nil)
 	)");
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(CollectionBindingTest, MembersComeBeforeKeys) {
@@ -161,10 +162,7 @@ TEST_F(CollectionBindingTest, PairsIteratesTheKeyList) {
 TEST_F(CollectionBindingTest, PairsSkipsKeysGoneDuringTheLoop) {
 	Modules modules;
 	bindModules(modules);
-	lua.registerMethod("removeFeeder", [&modules](State&) {
-		modules.list.pop_back();
-		return 0;
-	});
+	lua.binding.function("removeFeeder", [&modules] { modules.list.pop_back(); });
 	run(R"(
 		seen = 0
 		for id in pairs(modules) do
@@ -213,7 +211,7 @@ TEST_F(CollectionBindingTest, NewIndexerAndGenericFallback) {
 	EXPECT_EQ(lua.loadAndExecuteScript("vars.speed = 'fast'"), Status::RuntimeError);
 	EXPECT_EQ(lua.loadAndExecuteScript("vars[1] = 2"), Status::RuntimeError); // no assigner for integers
 	EXPECT_NE(lastMessage().find("unknown property"), std::string::npos) << lastMessage();
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(CollectionBindingTest, IndexerIsInherited) {
@@ -255,7 +253,7 @@ TEST_F(CollectionBindingTest, InvalidObjectRefusesEveryAccessWithTheHostMessage)
 	EXPECT_EQ(lua.loadAndExecuteScript("for k in pairs(loadedProgram) do end"), Status::RuntimeError);
 	EXPECT_NE(lastMessage().find("no longer loaded"), std::string::npos) << lastMessage();
 	EXPECT_EQ(program.step, 3);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

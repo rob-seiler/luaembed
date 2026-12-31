@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/LuaRef.hpp>
 
@@ -42,7 +43,7 @@ TEST_F(LoadEnvironmentTest, EachRunGetsItsOwnGlobals) {
 	ASSERT_EQ(lua.executeFunction(*chunk), Status::Ok) << lastMessage();
 	EXPECT_EQ(second.field<int>("result"), 1); // nothing carried over
 	EXPECT_EQ(lua.variables.read<int>("count"), std::nullopt); // real globals untouched
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(LoadEnvironmentTest, EnvironmentCanExposeChosenFunctions) {
@@ -88,7 +89,7 @@ TEST_F(LoadEnvironmentTest, RefusesValuesThatAreNotMainChunks) {
 	EXPECT_THROW(lua.variables.ref("print").setEnvironment(env()), std::logic_error); // C function
 	EXPECT_THROW(lua.newTable().setEnvironment(env()), std::logic_error);
 	EXPECT_THROW(LuaRef{}.setEnvironment(env()), std::logic_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(LoadEnvironmentTest, EnvironmentOfAnotherVmIsRefused) {
@@ -96,7 +97,7 @@ TEST_F(LoadEnvironmentTest, EnvironmentOfAnotherVmIsRefused) {
 	ASSERT_TRUE(chunk.has_value());
 	State other;
 	EXPECT_THROW(chunk->setEnvironment(other.newTable()), std::logic_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(LoadEnvironmentTest, ChunkNameAppearsInErrors) {
@@ -153,7 +154,7 @@ TEST_F(LoadEnvironmentTest, EnvironmentOfAChunkStrippedOfDebugInfo) {
 	ASSERT_EQ(lua.executeFunction(*chunk), Status::Ok) << lastMessage();
 	EXPECT_EQ(own.field<int>("x"), 5);
 	EXPECT_TRUE(lua.variables.ref("x").isNil());
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

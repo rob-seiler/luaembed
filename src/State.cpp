@@ -2,6 +2,7 @@
 #include <lua/lua.hpp>
 #include <luaembed_fastpath.h>
 
+#include "InlineStorage.hpp"
 #include "Limits.hpp"
 #include "LuaCompat.hpp"
 #include <detail/CallGuard.hpp>
@@ -21,17 +22,6 @@ namespace {
 constexpr std::size_t kMaxStackSlots = LUAI_MAXSTACK;
 #else
 constexpr std::size_t kMaxStackSlots = 1000000;
-#endif
-
-#if LUAEMBED_HAS_EXTERNAL_STRINGS
-// Detects whether s.data() points into the std::string object itself (Short
-// String Optimization). Portable across libstdc++, libc++ and MSVC. uintptr_t
-// conversion sidesteps the UB of comparing pointers from different objects.
-bool hasInlineStorage(const std::string& s) {
-	const auto data  = reinterpret_cast<std::uintptr_t>(s.data());
-	const auto begin = reinterpret_cast<std::uintptr_t>(&s);
-	return data >= begin && data < begin + sizeof(std::string);
-}
 #endif
 
 // Statuses for which Lua left an error object on the top of the stack.
@@ -226,33 +216,16 @@ State::~State() {
 		m_context->debugHook = {};
 		m_context->debugMask = 0;
 		detail::applyHook(m_context); // keeps an instruction budget's hook
-		// Another wrapper keeps the VM running: registerMethod closures must
-		// not reach m_callbacks once it is gone. When this is the last wrapper
-		// the VM closes inside release() below, while m_callbacks still lives.
-		if (m_context->refCount > 1) m_context->methodsDetached = true;
 	}
 	detail::StateRegistry::release(m_context);
 }
 
 #if LUAEMBED_HAS_EXTERNAL_STRINGS
-void State::pushExternalString(const std::string& s) {
-	if (hasInlineStorage(s)) {
-		// SBO: bytes live inside the std::string object. Referencing them
-		// externally would tie Lua to the object's address — not safe. Have
-		// Lua make its own copy; the cost is tiny (a handful of bytes).
-		Basics::pushString(m_state, s.data(), s.size());
-	} else {
-		// Heap buffer: address is stable regardless of where the std::string
-		// header lives. Safe to reference without copying.
-		Basics::pushExternalString(m_state, s.data(), s.size(), nullptr, nullptr);
-	}
-}
-
 void State::transferStringOwnership(std::string s) {
-	// Pre-condition: caller previously pushed this string via pushExternalString.
+	// Pre-condition: caller previously pushed this string via RawStack::pushExternalString.
 	// Whether that push went the SBO-copy path or the external-reference path is
 	// re-derived here from the same SBO check, so the two stay in sync.
-	if (hasInlineStorage(s)) {
+	if (detail::hasInlineStorage(s)) {
 		// Lua already owns its own copy from the push. Nothing to anchor.
 		return;
 	}
@@ -365,26 +338,6 @@ void State::registerNativeFunction(const char* name, NativeFunction func, int nu
 	Basics::setGlobal(m_state, name);
 }
 
-void State::registerMethod(const char* name, Method method) {
-	// Owner-only: dispatchMethod captures `this`, m_callbacks is per-State.
-	requireOwnedState("registerMethod");
-	if (!m_context->ownsVM) {
-		// A borrowed VM outlives this State and its context: the function
-		// would stay in the VM with nothing behind it.
-		throw std::logic_error(
-			"registerMethod: this State only borrows its VM (it wraps a coroutine of a VM "
-			"luaembed did not create); the callback would die with the State while the VM "
-			"keeps the function. Use registerNativeFunction instead.");
-	}
-	m_callbacks.push_back(std::move(method));
-	// Upvalue 3, the context, lives as long as the VM can run the closure and
-	// tells dispatchMethod whether upvalue 2 is still alive.
-	Basics::pushInteger(m_state, static_cast<lua_Integer>(m_callbacks.size() - 1));
-	lua_pushlightuserdata(m_state, this);
-	lua_pushlightuserdata(m_state, m_context);
-	registerNativeFunction(name, dispatchMethod, 3);
-}
-
 void State::installDebugHook(DebugHook hook, int mask, int count) {
 	// Owner-only so the hook's tied to a clear lifetime — ~main tears it
 	// down before any captured references can dangle.
@@ -463,32 +416,14 @@ LuaRef State::newTable(int arraySize, int fieldCount) {
 	return LuaRef::fromStack(m_state, -1);
 }
 
-Type State::getType(int index) const {
-	return static_cast<Type>(lua_type(m_state, index));
-}
-
-Type State::pushGlobalToStack(const char* name) {
-	return Basics::pushGlobal(m_state, name);
-}
-
-void State::setGlobalFromStack(const char* name) {
-	Basics::setGlobal(m_state, name);
-}
-
-int State::getStackSize() const {
-	return lua_gettop(m_state);
-}
-
 void State::createTable(const char* name, TableFunction workOnTable) {
+	if (name == nullptr) throw std::invalid_argument("luaembed: createTable: the name is null");
 	lua_newtable(m_state);
 	DefaultStackGuard guard(m_state);  // pops the partial table if workOnTable throws
 	Table table(m_state, -1);   // the table is on top of the stack
 	workOnTable(table);
 	guard.release();            // succeeded — commit
-	if (name != nullptr) {
-		Basics::setGlobal(m_state, name); // consumes the table
-	}
-	// else: leave the table on the stack as the caller's return value
+	Basics::setGlobal(m_state, name); // consumes the table
 }
 
 void State::createMetaTable(const char* name, TableFunction workOnTable) {
@@ -496,37 +431,6 @@ void State::createMetaTable(const char* name, TableFunction workOnTable) {
 	DefaultStackGuard guard(m_state);  // always pops the metatable; also on throw
 	Table table(m_state, -1); // the table is on top of the stack
 	workOnTable(table);
-}
-
-bool State::assignMetaTable(const char* name) {
-	const bool found = (luaL_getmetatable(m_state, name) == LUA_TTABLE);
-	DefaultStackGuard guard(m_state); // governs the value luaL_getmetatable pushed
-	if (found) {
-		//stack assumption:
-		//-1: metatable
-		//-2: userdata to assign the metatable to
-		lua_setmetatable(m_state, -2); // consumes the metatable
-		guard.release();
-		return true;
-	}
-	return false; // guard pops the nil — fixes a previous leak on this path
-}
-
-int State::dispatchMethod(lua_State* state) {
-	const int32_t index = static_cast<int32_t>(lua_tointeger(state, lua_upvalueindex(1)));
-	const auto* ctx = static_cast<const detail::StateContext*>(lua_touserdata(state, lua_upvalueindex(3)));
-	if (ctx->methodsDetached)
-		return luaL_error(state, "this function is no longer available (its host has released it)");
-	State* luaState = static_cast<State*>(lua_touserdata(state, lua_upvalueindex(2)));
-	// registerMethod callbacks are bound C++ like any other: a std::exception
-	// becomes a Lua error (detail/CallGuard.hpp).
-	if (state == luaState->m_state) {
-		return detail::callCatching(state, [&]() -> int { return luaState->m_callbacks[index](*luaState); });
-	}
-	// Called from a coroutine: the arguments are on its stack, not the main
-	// thread's, so the callback gets a view of the calling thread.
-	State caller(luaState->m_context, state);
-	return detail::callCatching(state, [&]() -> int { return luaState->m_callbacks[index](caller); });
 }
 
 bool State::loadFunction(const detail::CString& funcName) {

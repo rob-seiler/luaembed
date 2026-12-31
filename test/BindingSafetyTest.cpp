@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 #include <luaembed/Bind.hpp>
 #include <lua/lua.hpp>
@@ -213,12 +214,12 @@ TEST_F(BindingSafetyTest, CppExceptionBecomesALuaError) {
 
 	EXPECT_EQ(lua.loadAndExecuteScript("Thrower():fail(1)"), Status::RuntimeError);
 	EXPECT_NE(lastMessage(log).find("boom from C++"), std::string::npos) << lastMessage(log);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // The error carries the calling script's position, as luaL_error would.
 TEST_F(BindingSafetyTest, CppExceptionCarriesTheScriptPosition) {
-	lua.registerMethod("moveTo", [](State&) -> int { throw std::invalid_argument("bad velocity"); });
+	lua.binding.function("moveTo", [](double) -> int { throw std::invalid_argument("bad velocity"); });
 	std::optional<LuaRef> chunk = lua.load("\nmoveTo(1)", "=motion");
 	ASSERT_TRUE(chunk.has_value());
 	EXPECT_EQ(lua.executeFunction(*chunk), Status::RuntimeError);
@@ -228,7 +229,7 @@ TEST_F(BindingSafetyTest, CppExceptionCarriesTheScriptPosition) {
 
 // A ScriptError is raised as is: position and message, no prefix.
 TEST_F(BindingSafetyTest, ScriptErrorIsRaisedWithoutPrefix) {
-	lua.registerMethod("moveTo", [](State&) -> int { throw ScriptError("velocity must be positive"); });
+	lua.binding.function("moveTo", [](double) -> int { throw ScriptError("velocity must be positive"); });
 	std::optional<LuaRef> chunk = lua.load("\nmoveTo(1)", "=motion");
 	ASSERT_TRUE(chunk.has_value());
 	EXPECT_EQ(lua.executeFunction(*chunk), Status::RuntimeError);
@@ -263,7 +264,7 @@ TEST_F(BindingSafetyTest, NonStdExceptionBecomesALuaError) {
 
 	EXPECT_EQ(lua.loadAndExecuteScript("Thrower():failInt(1)"), Status::RuntimeError);
 	EXPECT_NE(lastMessage(log).find("C++ exception: unknown"), std::string::npos) << lastMessage(log);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // Lua 5.5 calls the first operand's __eq for any two userdata.
@@ -290,19 +291,19 @@ TEST_F(BindingSafetyTest, AResultOfAnUnregisteredClassNamesTheClass) {
 	EXPECT_NE(lastMessage(log).find("Unregistered' is not registered; call lua.binding.add<"), std::string::npos)
 	    << lastMessage(log);
 	EXPECT_EQ(Unregistered::live, 0);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(BindingSafetyTest, CreateOfAnUnregisteredClassThrowsAndBuildsNothing) {
-	EXPECT_THROW(lua.createObject<Unregistered>(), std::logic_error);
+	EXPECT_THROW(RawStack(lua).createObject<Unregistered>(), std::logic_error);
 	EXPECT_EQ(Unregistered::live, 0);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 TEST_F(BindingSafetyTest, CreateWithAThrowingConstructorLeavesTheStack) {
 	lua.binding.type<ThrowingCtor>("ThrowingCtor");
-	EXPECT_THROW(lua.createObject<ThrowingCtor>(), std::runtime_error);
-	EXPECT_EQ(lua.getStackSize(), 0);
+	EXPECT_THROW(RawStack(lua).createObject<ThrowingCtor>(), std::runtime_error);
+	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 } // namespace

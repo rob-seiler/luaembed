@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <luaembed/Bind.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/State.hpp>
 
 #include "TestSupport.hpp"
@@ -117,7 +118,7 @@ TEST_F(ArgumentsTest, IndexBelowOneIsAnError) {
 
 TEST_F(ArgumentsTest, OwnStackValuesAreNoArguments) {
 	lua.binding.function("f", [this](Arguments args) {
-		lua.pushToStack(42);
+		RawStack(lua).push(42);
 		return args.get<int>(2);
 	});
 	EXPECT_TRUE(contains(fails("f(1)"), "no such argument"));

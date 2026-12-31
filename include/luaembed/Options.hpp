@@ -16,17 +16,15 @@ namespace Lua {
  * @brief Reads an option table argument, `fn(a, b, { velocity = 10 })`,
  *        with defaults and uniform errors.
  *
- *     lua.registerMethod("moveTo", [](Lua::State& s) -> int {
- *         Lua::Options opts(s.getState(), 3);
+ *     lua.binding.function("moveTo", [](double x, double y, Lua::Options opts) {
  *         const double velocity = opts.get("velocity", 1.0);          // default
  *         const auto mode = opts.get<std::string>("mode");             // required
  *         const auto id = opts.get<std::optional<int>>("id");          // may be missing
  *         ...
  *     });
  *
- * As a parameter of a bound function, `Lua::Options` takes the argument at
- * its position. The argument is a table, or nil / missing for no options
- * (every option then takes its default); anything else raises
+ * It takes the argument at its position: a table, or nil / missing for no
+ * options (every option then takes its default); anything else raises
  * "bad argument #3 to 'moveTo' (table expected, got number)".
  *
  * A wrong or missing option raises a Lua error with the script's position:
