@@ -366,7 +366,10 @@ if(LUAEMBED_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/extern/googletest
 		"options_result|Options|LUAEMBED_CASE=RESULT|can only be a parameter of a bound function"
 		"options_control|Options|LUAEMBED_CASE=CONTROL|"
 		"iterate_fields|TableIteration|LUAEMBED_MEMBER_TYPE=std::string_view|iterate strings as std::string"
-		"iterate_control|TableIteration|LUAEMBED_MEMBER_TYPE=std::string|")
+		"iterate_control|TableIteration|LUAEMBED_MEMBER_TYPE=std::string|"
+		"script_key_value|ScriptKey|LUAEMBED_MEMBER_TYPE=Lua::Value|a script key is a string, a number, an enum or a bool"
+		"script_key_optional|ScriptKey|LUAEMBED_MEMBER_TYPE=std::optional<int>|a script key is a string, a number, an enum or a bool"
+		"script_key_control|ScriptKey|LUAEMBED_MEMBER_TYPE=std::string|")
 	foreach(variant ${LUAEMBED_COMPILE_FAIL_VARIANTS})
 		string(REPLACE "|" ";" parts "${variant}")
 		list(GET parts 0 cf_name)

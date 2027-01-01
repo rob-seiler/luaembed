@@ -434,7 +434,7 @@ const char* alternativeName() {
  * get / tryGet: the alternative that fits the Lua value. An integer prefers
  *       an integral alternative and a float a floating-point one, whatever
  *       their order; std::monostate takes nil or an absent argument; LuaRef
- *       takes what no other alternative does. Otherwise the first one that
+ *       and Value take what no exact match did. Otherwise the first one that
  *       fits wins, so a derived class goes before its base. get raises
  *       "boolean, integer or string expected, got table" if none fits.
  *
@@ -500,7 +500,7 @@ private:
 			result.emplace(std::in_place_index<I>);
 			return true;
 		} else {
-			if constexpr (std::is_same_v<T, LuaRef>) {
+			if constexpr (std::is_same_v<T, LuaRef> || std::is_same_v<T, Value>) {
 				if (exact) return false; // takes any value, is meant for none
 			} else if (exact) {
 				if (detail::isNilOrNone(state, index)) return false;
@@ -522,11 +522,19 @@ struct Stack<const std::string&> {
 	static void push(lua_State* state, const std::string& value);
 };
 
-// Specialization for Value
-class Value;
+/**
+ * @brief Value: a copy of plain data, nested tables included.
+ *
+ * nil (or an absent argument) is a Value, too. A function, userdata or
+ * coroutine is not: tryGet returns nullopt, get raises "plain data expected,
+ * got function". So does a table nested deeper than 100 levels, which covers
+ * cycles. Inside a table they read as nil (see Value::fromStack).
+ */
 template <>
 struct Stack<Value> {
-	static void push(lua_State* state, Value value);
+	static void push(lua_State* state, const Value& value);
+	static Value get(lua_State* state, int index);
+	static std::optional<Value> tryGet(lua_State* state, int index);
 };
 
 } // namespace Lua

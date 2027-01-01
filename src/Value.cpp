@@ -1,15 +1,20 @@
 #include <Value.hpp>
 
-#include <Table.hpp>
+#include <Stack.hpp>
 #include <State.hpp>
 #include <StackGuard.hpp>
+#include <detail/Convert.hpp>
 
 #include <lua/lua.hpp>
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace {
 
@@ -112,22 +117,53 @@ Value Value::fromStack(int index, State& state) {
 namespace {
 constexpr int kMaxTableDepth = 100;
 
-Value fromStackAt(int index, lua_State* state, int depth);
-} // namespace
+bool copyTable(lua_State* state, int index, int depth, std::map<Value, Value>& out);
 
-namespace detail {
-std::map<Value, Value> readGenericTable(lua_State* state, int index, int depth) {
+// Copies the value at @p index, @p depth tables deep; false if tables nest
+// deeper than kMaxTableDepth. What has no Value form leaves @p out nil.
+bool copyValue(lua_State* state, int index, int depth, Value& out) {
+	switch (Basics::getType(state, index)) {
+		case Type::Boolean:
+			out = Value(Basics::asBoolean(state, index));
+			break;
+		case Type::Number:
+			if (Basics::isInteger(state, index)) {
+				out = Value(Basics::asInteger(state, index));
+			} else {
+				out = Value(Basics::asNumber(state, index));
+			}
+			break;
+		case Type::String: {
+			size_t len = 0;
+			const char* text = Basics::asString(state, index, &len);
+			out = Value(std::string(text, len)); // keeps embedded zeros
+			break;
+		}
+		case Type::LightUserData:
+			out = Value(Basics::asUserData(state, index));
+			break;
+		case Type::Table: {
+			std::map<Value, Value> table;
+			if (!copyTable(state, index, depth + 1, table)) return false;
+			out = Value(std::move(table));
+			break;
+		}
+		case Type::Nil:
+		case Type::Function:
+		case Type::UserData:
+		case Type::Thread:
+		case Type::None:
+			break;
+	}
+	return true;
+}
+
+bool copyTable(lua_State* state, int index, int depth, std::map<Value, Value>& out) {
 	// Each level holds a key and a value on the Lua stack and a few C++
 	// frames: bound both (a cycle would otherwise overrun the Lua stack).
-	if (depth > kMaxTableDepth || !lua_checkstack(state, 3)) {
-		throw std::runtime_error("Lua::Value: table nested too deeply (or cyclic)");
-	}
+	if (depth > kMaxTableDepth || !lua_checkstack(state, 3)) return false;
 	const int table = lua_absindex(state, index);
-	// Drops key and value when a nested level throws. RAII, not catch and
-	// rethrow: MSVC runs catch handlers on top of the throwing frames, so a
-	// rethrow per level would multiply the stack use while unwinding.
-	StackGuard guard(state, 0);
-	std::map<Value, Value> result;
+	const StackGuard guard(state, 0); // drops key and value on an early exit
 	lua_pushnil(state);
 	while (lua_next(state, table) != 0) {
 		// A function, userdata or thread key has no Value form: it would
@@ -135,58 +171,60 @@ std::map<Value, Value> readGenericTable(lua_State* state, int index, int depth) 
 		// back. Skip the entry (#75).
 		const int keyType = lua_type(state, -2);
 		if (keyType != LUA_TFUNCTION && keyType != LUA_TUSERDATA && keyType != LUA_TTHREAD) {
-			Value key = fromStackAt(-2, state, depth);
-			result[key] = fromStackAt(-1, state, depth);
+			Value key;
+			Value value;
+			if (!copyValue(state, -2, depth, key) || !copyValue(state, -1, depth, value)) return false;
+			out.insert_or_assign(std::move(key), std::move(value));
 		}
 		lua_pop(state, 1); // the value; the key drives the next lua_next
 	}
-	return result;
-}
-} // namespace detail
-
-Value Value::fromStack(int index, lua_State* state) {
-	return fromStackAt(index, state, 0);
+	return true;
 }
 
-namespace {
-Value fromStackAt(int index, lua_State* state, int depth) {
-	Value generic;
-	switch (Basics::getType(state, index)) {
-		case Type::Nil: 
-			generic.set(nullptr);
-			break;
-		case Type::Boolean:
-			generic.set(Basics::asBoolean(state, index));
-			break;
-		case Type::Number: {
-			if (Basics::isInteger(state, index)) {
-				generic.set(Basics::asInteger(state, index));
-			} else {
-				generic.set(Basics::asNumber(state, index));
-			}
-			break;
-		}
-		case Type::String: {
-			size_t len = 0;
-			const char* text = Basics::asString(state, index, &len);
-			generic.set(std::string(text, len)); // keeps embedded zeros
-			break;
-		}
-		case Type::LightUserData: 
-			generic.set(Basics::asUserData(state, index));
-			break;
-		case Type::Table:
-			generic.set(detail::readGenericTable(state, index, depth + 1));
-			break;
-		case Type::Function:
-		case Type::UserData:
-		case Type::Thread:
-		case Type::None:
-			break;
-	}
-	return generic;
+// Whether the value itself, not what a table holds, has a Value form.
+bool isPlainData(lua_State* state, int index) {
+	const Type type = Basics::getType(state, index);
+	return type != Type::Function && type != Type::UserData && type != Type::Thread;
+}
+
+// lua_rawset raises for these, unprotected.
+bool isValidKey(const Value& key) {
+	if (key.getType() == Type::Nil) return false;
+	return !key.isDouble() || !std::isnan(key.get<double>());
 }
 } // namespace
+
+Value Value::fromStack(int index, lua_State* state) {
+	Value result;
+	if (!copyValue(state, index, 0, result)) {
+		throw std::runtime_error("Lua::Value: table nested too deeply (or cyclic)");
+	}
+	return result;
+}
+
+void Stack<Value>::push(lua_State* state, const Value& value) {
+	Value::toStack(value, state);
+}
+
+std::optional<Value> Stack<Value>::tryGet(lua_State* state, int index) {
+	std::optional<Value> result;
+	if (!isPlainData(state, index)) return result;
+	if (!copyValue(state, index, 0, result.emplace())) result.reset();
+	return result;
+}
+
+Value Stack<Value>::get(lua_State* state, int index) {
+	std::optional<Value> value = tryGet(state, index);
+	if (!value) {
+		// Nothing to destroy here: raising may not run destructors.
+		if (isPlainData(state, index)) {
+			luaL_argerror(state, index, "table nested too deeply (or cyclic)");
+		}
+		const char* const name = "plain data";
+		detail::raiseNoAlternative(state, index, &name, 1);
+	}
+	return std::move(*value);
+}
 
 Value::ErrorCode Value::toStack(const Value& generic, State& state) {
 	return toStack(generic, state.getState());
@@ -215,9 +253,17 @@ Value::ErrorCode Value::toStack(const Value& generic, lua_State* state) {
 				throw std::runtime_error("Lua::Value: table nested too deeply");
 			}
 			const auto& map = std::get<std::map<Value, Value>>(generic.m_value);
+			StackGuard guard(state, 0); // drops what was pushed if writing throws
 			lua_createtable(state, 0, static_cast<int>(map.size()));
-			StackGuard guard(state); // pops the table if writing it throws
-			Table(state, -1).writeGeneric(map);
+			for (const auto& [key, value] : map) {
+				if (!isValidKey(key)) {
+					throw std::invalid_argument("Lua::Value: a table key cannot be nil or NaN");
+				}
+				if (toStack(key, state) != ErrorCode::NoError || toStack(value, state) != ErrorCode::NoError) {
+					throw std::invalid_argument("Lua::Value: unsupported type in a table");
+				}
+				lua_rawset(state, -3);
+			}
 			guard.release();
 			break;
 		}
@@ -259,12 +305,6 @@ bool Value::operator<(const Value& other) const {
 		return !isNan(m_value) && isNan(other.m_value);
 	}
 	return std::visit(Comparator{}, m_value, other.m_value);
-}
-
-Value& Value::operator=(const Value& other) {
-	m_value = other.m_value;
-	m_type = other.m_type;
-	return *this;
 }
 
 } // namespace Lua

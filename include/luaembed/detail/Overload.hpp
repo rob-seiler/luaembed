@@ -117,6 +117,9 @@ Match matchArgument([[maybe_unused]] lua_State* state, [[maybe_unused]] int inde
 		if (type == Type::None) return Match::Missing;
 		return type == Type::Nil ? Match::Loose : Match::None;
 	} else if constexpr (std::is_same_v<V, LuaRef> || std::is_same_v<V, Value>) {
+		if constexpr (std::is_same_v<V, Value>) { // plain data only
+			if (type == Type::Function || type == Type::UserData || type == Type::Thread) return Match::None;
+		}
 		return type == Type::None ? Match::Missing : Match::Loose;
 	} else if constexpr (std::is_same_v<V, Options>) {
 		if (type == Type::Table) return Match::Exact;

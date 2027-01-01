@@ -245,7 +245,8 @@ public:
 
 	/**
 	 * @brief Load a script into the registry
-	 * @param key  Registry key under which the loaded chunk is stored
+	 * @param key  Registry key under which the loaded chunk is stored: a
+	 *        string, a number, an enum or a bool
 	 * @param code The source code of the script
 	 * @param chunkName Name in error messages, as for load() ("=evaluation");
 	 *        null names the chunk after its source
@@ -295,7 +296,7 @@ public:
 			// the distinction:
 			//  - RuntimeError: the key resolved but the stored value isn't a
 			//                  function (or nothing is stored under it).
-			//  - InvalidKey:   the Value key carries an unsupported type.
+			//  - InvalidKey:   the key is a null string or NaN.
 			// Both are luaembed-side detections, not real pcall failures.
 			const auto status = (rc == LuaError::Status::RuntimeError)
 			    ? LuaError::Status::RegistryKeyNotFound
@@ -303,7 +304,7 @@ public:
 			m_caller.reportError(LuaError{
 			    LuaError::Category::Runtime, status,
 			    status == LuaError::Status::InvalidKey
-			        ? "executeScript: registry key has an unsupported type"
+			        ? "executeScript: invalid registry key (a null string or NaN)"
 			        : "executeScript: registry key is missing or not a function"});
 			return status;
 		}

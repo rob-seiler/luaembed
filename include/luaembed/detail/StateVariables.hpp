@@ -106,10 +106,6 @@ public:
 		Basics::setGlobalAndPop(m_state);
 	}
 
-	/// Read a global table as a Value→Value map (empty if not a table).
-	/// Entries with a function, userdata or thread key are skipped.
-	[[nodiscard]] std::map<Value, Value> readTableGeneric(const char* tableName);
-
 	/// Read a global table as a Key→Value map (may throw TypeMismatchException).
 	/// Strings as std::string, as for read().
 	template <typename Key, typename Value>

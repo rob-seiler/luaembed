@@ -1,6 +1,12 @@
 #include <gtest/gtest.h>
+#include <map>
+#include <optional>
 #include <string>
+#include <utility>
+#include <variant>
 
+#include <luaembed/Bind.hpp>
+#include <luaembed/RawStack.hpp>
 #include <luaembed/Value.hpp>
 #include <luaembed/State.hpp>
 
@@ -230,6 +236,66 @@ TEST_F(ValueTest, fromStack_TableNested) {
     EXPECT_EQ(Value(1), generic.get("x"));
     EXPECT_EQ(Value(1), generic.get("y").get("a"));
     EXPECT_EQ(Value(2), generic.get("y").get("b"));
+}
+
+// Value is a type like any other: globals, refs, paths, arguments, results.
+TEST_F(ValueTest, readEverywhere) {
+	State lua(State::LibBase);
+	ASSERT_EQ(lua.loadAndExecuteScript(R"(
+		t = { list = { 1, 2 }, name = 'n' }
+		function make() return { ok = true } end
+	)"), LuaError::Status::Ok);
+	EXPECT_EQ(lua.variables.read<Value>("t")->get("name"), Value("n"));
+	EXPECT_EQ(lua.variables.ref("t").get<Value>().get("list").get(2), Value(2));
+	EXPECT_EQ(lua.variables["t"]["list"].tryGet<Value>()->get(1), Value(1));
+	EXPECT_EQ(lua.executeFunctionReturning<Value>("make")->get("ok"), Value(true));
+	for (const auto& [key, value] : lua.variables.ref("t").fields<std::string, Value>()) {
+		EXPECT_EQ(value.isTable(), key == "list");
+	}
+	EXPECT_EQ(RawStack(lua).size(), 0);
+}
+
+TEST_F(ValueTest, nilIsAValueAndAFunctionIsNot) {
+	State lua(State::LibBase);
+	EXPECT_EQ(lua.variables.read<Value>("missing"), std::optional<Value>(Value()));
+	EXPECT_EQ(lua.variables.read<Value>("print"), std::nullopt);
+	EXPECT_THROW((void)lua.variables.ref("print").get<Value>(), TypeMismatchException);
+	using Setting = std::variant<Value, int>; // Value takes what no exact match does
+	lua.variables.write("n", 3);
+	lua.variables.write("s", "x");
+	EXPECT_EQ(lua.variables.read<Setting>("n"), Setting(std::in_place_index<1>, 3));
+	EXPECT_EQ(lua.variables.read<Setting>("s"), Setting(std::in_place_index<0>, "x"));
+}
+
+TEST_F(ValueTest, parameterOfABoundFunction) {
+	State lua(State::LibBase);
+	auto& errors = lua.diagnostics.installLogger<MemoryLogger>();
+	lua.binding.function("echo", [](const Value& value) { return value; });
+	EXPECT_EQ(lua.loadAndExecuteScript(R"(
+		local copy = echo({ a = { b = 1.5 }, 'x' })
+		assert(copy.a.b == 1.5 and copy[1] == 'x')
+		assert(echo(nil) == nil and echo() == nil and echo(2) == 2)
+	)"), LuaError::Status::Ok);
+	EXPECT_TRUE(errors.entries().empty());
+
+	EXPECT_NE(lua.loadAndExecuteScript("echo(print)"), LuaError::Status::Ok);
+	EXPECT_NE(errors.entries().back().message.find("plain data expected, got function"), std::string::npos)
+		<< errors.entries().back().message;
+	EXPECT_NE(lua.loadAndExecuteScript("local t = {} t.t = t echo(t)"), LuaError::Status::Ok);
+	EXPECT_NE(errors.entries().back().message.find("nested too deeply (or cyclic)"), std::string::npos)
+		<< errors.entries().back().message;
+	EXPECT_EQ(RawStack(lua).size(), 0);
+}
+
+TEST_F(ValueTest, outlivesTheState) {
+	std::optional<Value> value;
+	{
+		State lua(State::LibNone);
+		lua.loadAndExecuteScript("t = { a = { 'text' } }");
+		value = lua.variables.read<Value>("t");
+	}
+	ASSERT_TRUE(value.has_value());
+	EXPECT_EQ(value->get("a").get(1), Value("text"));
 }
 
 } //namespace Lua

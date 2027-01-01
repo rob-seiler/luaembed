@@ -1,14 +1,15 @@
 #include <gtest/gtest.h>
 
 #include <luaembed/Registry.hpp>
+#include <luaembed/Value.hpp>
 
 #include <lua/lua.hpp>
 
 #include <map>
-#include <optional>
+#include <limits>
 #include <stdexcept>
 #include <string>
-
+#include <string_view>
 
 namespace Lua {
 
@@ -44,7 +45,7 @@ TEST_F(RegistryTest, integerKeysAreRefused) {
 	EXPECT_THROW(m_registry.setElement(2.0, "x"), std::invalid_argument); // stored as integer 2
 	EXPECT_THROW(m_registry.setElement(Value(2), "x"), std::invalid_argument);
 	EXPECT_THROW(m_registry.write(std::map<int, int>{{7, 1}}), std::invalid_argument);
-	EXPECT_THROW(m_registry.writeGeneric({{Value(7), Value(1)}}), std::invalid_argument);
+	EXPECT_THROW(m_registry.write(std::map<Value, Value>{{Value(7), Value(1)}}), std::invalid_argument);
 	EXPECT_EQ(lua_gettop(m_state), top);
 	EXPECT_EQ(lua_rawgeti(m_state, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS), LUA_TTABLE);
 	lua_pop(m_state, 1);
@@ -55,17 +56,31 @@ TEST_F(RegistryTest, integerKeysAreRefused) {
 TEST_F(RegistryTest, nullStringScriptKeyIsInvalid) {
 	const char* key = nullptr;
 	EXPECT_EQ(m_registry.loadScript(key, "x = 1"), LuaError::Status::InvalidKey);
-	EXPECT_EQ(m_registry.loadScript(Value(key), "x = 1"), LuaError::Status::InvalidKey);
+	EXPECT_EQ(m_registry.getScript(key), LuaError::Status::InvalidKey);
 	EXPECT_EQ(lua_gettop(m_state), 0);
 }
 
-// A key that pushes nil (an empty optional) would make the unprotected
-// rawset raise; it is refused, and the loaded chunk does not stay behind.
-TEST_F(RegistryTest, scriptKeyPushingNilIsInvalid) {
-	EXPECT_EQ(m_registry.loadScript(std::optional<std::string>{}, "x = 1"), LuaError::Status::InvalidKey);
+// The unprotected rawset would raise on it.
+TEST_F(RegistryTest, nanScriptKeyIsInvalid) {
+	const double nan = std::numeric_limits<double>::quiet_NaN();
+	EXPECT_EQ(m_registry.loadScript(nan, "x = 1"), LuaError::Status::InvalidKey);
+	EXPECT_EQ(m_registry.getScript(nan), LuaError::Status::InvalidKey);
 	EXPECT_EQ(lua_gettop(m_state), 0);
-	EXPECT_EQ(m_registry.loadScript(std::optional<std::string>{"k"}, "x = 1"), LuaError::Status::Ok);
+}
+
+// One key, whatever the C++ type of the string or number.
+TEST_F(RegistryTest, scriptKeyTypes) {
+	enum class Script { Startup = 7 };
+	EXPECT_EQ(m_registry.loadScript(std::string("tick"), "x = 1"), LuaError::Status::Ok);
+	EXPECT_EQ(m_registry.loadScript(Script::Startup, "x = 1"), LuaError::Status::Ok);
+	EXPECT_EQ(m_registry.loadScript(true, "x = 1"), LuaError::Status::Ok);
 	EXPECT_EQ(lua_gettop(m_state), 0);
+	EXPECT_EQ(m_registry.getScript("tick"), LuaError::Status::Ok);
+	EXPECT_EQ(m_registry.getScript(std::string_view("tick")), LuaError::Status::Ok);
+	EXPECT_EQ(m_registry.getScript(7.0), LuaError::Status::Ok);
+	EXPECT_EQ(m_registry.getScript(true), LuaError::Status::Ok);
+	EXPECT_EQ(m_registry.getScript(false), LuaError::Status::RuntimeError);
+	lua_settop(m_state, 0);
 }
 
 TEST_F(RegistryTest, copyContentWithinOneVmIsANoOp) {
@@ -96,21 +111,6 @@ TEST_F(RegistryTest, loadScript_invalidSyntax) {
 
 	res = m_registry.getScript(1);
 	EXPECT_EQ(res, LuaError::Status::RuntimeError);
-}
-
-// Value-key overloads must return InvalidKey for unsupported key types
-// (Nil, LightUserData, Table, ...). MsgHandlerError would be a dishonest
-// classification — it means "error in the error handler", nothing about
-// keys.
-TEST_F(RegistryTest, loadScriptWithNilKeyReturnsInvalidKey) {
-	LuaError::Status res = m_registry.loadScript(Value(nullptr), "x = 1");
-	EXPECT_EQ(res, LuaError::Status::InvalidKey);
-}
-
-TEST_F(RegistryTest, getScriptWithLightUserdataKeyReturnsInvalidKey) {
-	int dummy = 0;
-	LuaError::Status res = m_registry.getScript(Value(static_cast<void*>(&dummy)));
-	EXPECT_EQ(res, LuaError::Status::InvalidKey);
 }
 
 TEST_F(RegistryTest, copyContent) {
