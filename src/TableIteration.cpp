@@ -1,4 +1,4 @@
-#include <detail/TableIteration.hpp>
+#include <LuaRef.hpp>
 #include <lua/lua.hpp>
 
 #include <stdexcept>
