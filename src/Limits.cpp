@@ -158,7 +158,7 @@ void masterHook(lua_State* L, lua_Debug* ar) {
 		// this, name, source, ... would be uninitialized pointers.
 		lua_getinfo(L, "nSltur", ar);
 		{
-			State state(ctx, L); // borrowed view (friend access)
+			State state(L); // joins the context
 			if (callDebugHook(ctx->debugHook, state, ar, what)) return;
 		}
 		// A thrown exception becomes a Lua error, raised outside the catch

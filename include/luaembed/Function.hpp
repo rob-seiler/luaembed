@@ -5,10 +5,13 @@
 #include "LuaRef.hpp"
 #include "Stack.hpp"
 #include "State.hpp"
+#include "detail/Caller.hpp"
+#include "detail/StateRegistry.hpp"
 #include "detail/TypeTraits.hpp"
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -52,7 +55,12 @@ private:
 	void reserve();
 
 	lua_State* m_main;
-	State m_view; // borrowed: callFunction, limits, traceback
+	// Keeps the VM open during the call, should its last State go meanwhile.
+	struct Release {
+		void operator()(StateContext* context) const noexcept { StateRegistry::release(context); }
+	};
+	std::unique_ptr<StateContext, Release> m_context;
+	Caller m_caller;
 	int m_top;
 	int m_numArgs;
 	int m_numResults;

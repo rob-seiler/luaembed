@@ -6,9 +6,13 @@
 #include <string>
 #include <vector>
 
+struct lua_State;
+
 namespace Lua {
 
-class State;
+namespace detail {
+struct StateContext;
+}
 
 /**
  * @brief Construction-time rules for a State (see the State constructors).
@@ -59,7 +63,9 @@ struct StatePolicy {
  */
 class Limits {
 public:
-	explicit Limits(State& owner) : m_state(owner) {}
+	/// Made by State.
+	Limits(detail::StateContext* context, lua_State* state) noexcept
+		: m_context(context), m_state(state) {}
 
 	Limits(const Limits&) = delete;
 	Limits& operator=(const Limits&) = delete;
@@ -119,7 +125,8 @@ public:
 	void interrupt() noexcept;
 
 private:
-	State& m_state;
+	detail::StateContext* m_context;
+	lua_State* m_state;
 };
 
 } // namespace Lua

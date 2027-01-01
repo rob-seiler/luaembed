@@ -49,7 +49,7 @@ inline bool takeHookDirty(StateContext* ctx) noexcept {
 	return ctx->hookDirty.load(std::memory_order_relaxed) && ctx->hookDirty.exchange(false);
 }
 
-// Brackets one host-side pcall (State::callFunction, the error object's
+// Brackets one host-side pcall (Caller::callFunction, the error object's
 // __tostring): the outermost call resets the budget and interrupt flag;
 // finish() maps an aborted call to the Interrupted / BudgetExceeded status.
 // Inline: it is on every host->Lua call.
@@ -75,7 +75,7 @@ public:
 	// The outermost call maps an abort even when rc is 0: a script pcall can
 	// catch it and return without running another instruction (`return
 	// pcall(f)`). Then the results are still on the stack and the caller
-	// must replace them with an error object (State::callFunction does).
+	// must replace them with an error object (Caller::callFunction does).
 	int finish(int rc) noexcept {
 		m_finished = true;
 		const bool outermost = --m_ctx->protectedDepth == 0;

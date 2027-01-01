@@ -1,4 +1,5 @@
 #include <IsolatedRun.hpp>
+#include <detail/Caller.hpp>
 #include "Limits.hpp"
 #include "MainChunk.hpp"
 #include <lua/lua.hpp>
@@ -9,6 +10,10 @@
 namespace Lua {
 
 namespace {
+
+detail::Caller callerFor(lua_State* L) {
+	return {detail::StateRegistry::find(L), L};
+}
 
 // Per VM, in the registry: what every run reuses.
 char kCacheKey;
@@ -305,12 +310,12 @@ LuaError IsolatedRun::refusal(const char* global, const std::string& problem) {
 }
 
 LuaError IsolatedRun::refusal(const char* global, Basics::NativeFunction describer) {
-	return refusal(global, m_state.readFailureReason(-1, describer));
+	return refusal(global, callerFor(m_state.getState()).readFailureReason(-1, describer));
 }
 
 LuaError::Status IsolatedRun::refuse(LuaError error) {
 	const LuaError::Status status = error.status;
-	m_state.reportError(std::move(error));
+	callerFor(m_state.getState()).reportError(std::move(error));
 	return status;
 }
 
