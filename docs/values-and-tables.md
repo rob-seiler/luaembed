@@ -233,6 +233,40 @@ result.setMetatable("rx.CommandResult");                   // false if not regis
 lua.executeFunction("onResult", result);
 ```
 
+#### Iterating a table: `fields` and `elements`
+
+`fields()` goes through all fields, `elements()` through the values at 1, 2,
+3, ... up to the first `nil`. They are `pairs` and `ipairs` in Lua, without
+metamethods:
+
+<!-- snippet-prelude
+#include <luaembed/LuaRef.hpp>
+#include <iostream>
+#include <string>
+-->
+```c++
+Lua::LuaRef limits = lua.variables.ref("limits");        // { force = 12.5, speed = 3 }
+for (auto [name, limit] : limits.fields<std::string, double>()) {
+    std::cout << name << " = " << limit << '\n';
+}
+
+Lua::LuaRef points = lua.variables.ref("points");        // { 0.5, 1.0, 1.5 }
+double sum = 0;
+for (double point : points.elements<double>()) sum += point;
+
+Lua::LuaRef config = lua.variables.ref("config");        // fields of any type
+for (auto [key, value] : config.fields()) {              // both are Lua::LuaRef
+    std::cout << key.toString() << " = " << value.toString() << '\n';
+}
+```
+
+- Name the types if you know them: that is faster than `LuaRef`s, which take
+  a registry reference each. An entry of another type throws
+  `TypeMismatchException` ("field 'speed': ...").
+- `fields()` has no particular order, as in Lua.
+- The loop body may call Lua functions and leave the loop at any point. In
+  `fields()` it may change and clear existing fields, but not add new ones.
+
 The type of a global or a field is one call away:
 `lua.variables.ref("onTick").type() == Lua::Type::Function`,
 `cfg.field("window").type()`.
