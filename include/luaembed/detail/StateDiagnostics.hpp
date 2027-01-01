@@ -19,13 +19,13 @@ class State;
  *   state.diagnostics.setLogger(std::make_unique<StreamLogger>(std::cerr));
  *   auto& log = state.diagnostics.installLogger<MemoryLogger>();
  *
- * Holds a reference to its owning State and writes through the shared per-VM
- * context. A friend of State so it can reach the context directly. Neither
- * copyable nor movable.
+ * Writes to the per-VM context its State shares. Neither copyable nor movable.
  */
 class Diagnostics {
 public:
-	explicit Diagnostics(State& owner) : m_state(owner) {}
+	/// Made by State.
+	Diagnostics(detail::StateContext* context, bool isMain) noexcept
+		: m_context(context), m_isMain(isMain) {}
 
 	Diagnostics(const Diagnostics&) = delete;
 	Diagnostics& operator=(const Diagnostics&) = delete;
@@ -95,7 +95,8 @@ public:
 	void registerDebugHook(detail::DebugHook hook, int mask, int count = 0);
 
 private:
-	State& m_state;
+	detail::StateContext* m_context;
+	bool m_isMain; // the State is the one that made the context
 };
 
 } // namespace Lua

@@ -9,8 +9,9 @@ namespace Lua {
 namespace detail {
 
 CallbackCall::CallbackCall(const LuaRef& fn, int numArgs, int numResults)
-	: m_main(fn.mainThread()), // throws before the view touches a VM that is gone
-	  m_view(m_main),
+	: m_main(fn.mainThread()), // throws if the VM is gone
+	  m_context(StateRegistry::retain(StateRegistry::find(m_main))),
+	  m_caller(m_context.get(), m_main),
 	  m_top(lua_gettop(m_main)),
 	  m_numArgs(numArgs),
 	  m_numResults(numResults) {
@@ -20,7 +21,8 @@ CallbackCall::CallbackCall(const LuaRef& fn, int numArgs, int numResults)
 
 CallbackCall::CallbackCall(const LuaRef& ref, Basics::NativeFunction fn, int numArgs, int numResults)
 	: m_main(ref.mainThread()),
-	  m_view(m_main),
+	  m_context(StateRegistry::retain(StateRegistry::find(m_main))),
+	  m_caller(m_context.get(), m_main),
 	  m_top(lua_gettop(m_main)),
 	  m_numArgs(numArgs),
 	  m_numResults(numResults) {
@@ -29,7 +31,7 @@ CallbackCall::CallbackCall(const LuaRef& ref, Basics::NativeFunction fn, int num
 }
 
 void CallbackCall::reserve() {
-	if (!m_view.hasCallStackRoom(static_cast<std::size_t>(m_numArgs), m_numResults)) {
+	if (!m_caller.hasCallStackRoom(static_cast<std::size_t>(m_numArgs), m_numResults)) {
 		throw LuaException(LuaError{LuaError::Category::Runtime, LuaError::Status::StackOverflow,
 		                            "callback: stack overflow (" + std::to_string(m_numArgs) +
 		                                " arguments, " + std::to_string(m_numResults) + " results)"});
@@ -45,16 +47,16 @@ lua_State* CallbackCall::state() const noexcept {
 }
 
 void CallbackCall::call() {
-	const int status = m_view.callFunction(m_numArgs, m_numResults);
+	const int status = m_caller.callFunction(m_numArgs, m_numResults);
 	if (status != LUA_OK) {
 		// One error object on top, also for a stopped call.
-		throw LuaException(m_view.popErrorFromStack(LuaError::Category::Runtime,
+		throw LuaException(m_caller.popErrorFromStack(LuaError::Category::Runtime,
 		                                             static_cast<LuaError::Status>(status)));
 	}
 }
 
 void CallbackCall::throwResultMismatch(int position, int count, Basics::NativeFunction describer) {
-	const std::string reason = m_view.readFailureReason(position - count - 1, describer);
+	const std::string reason = m_caller.readFailureReason(position - count - 1, describer);
 	throw LuaException(LuaError{LuaError::Category::Runtime, LuaError::Status::ResultTypeMismatch,
 	                            "callback: result " + std::to_string(position) + ": " + reason});
 }

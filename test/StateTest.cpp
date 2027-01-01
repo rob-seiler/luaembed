@@ -69,7 +69,7 @@ protected:
 using namespace std::literals::string_view_literals;
 
 // Regression guard: State is intentionally non-copyable and non-movable.
-// The facades (binding, diagnostics, limits) refer to their State. Wrap in
+// Its binding facade refers to it. Wrap in
 // std::unique_ptr<State> if you need transfer of ownership.
 static_assert(!std::is_copy_constructible_v<State>,
               "State must not be copy-constructible");

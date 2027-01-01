@@ -14,6 +14,7 @@
 #include "ErrorHandling.hpp"
 #include "WarningHandling.hpp"
 #include "detail/CallGuard.hpp"
+#include "detail/Caller.hpp"
 #include "detail/CString.hpp"
 #include "detail/Config.hpp"
 #include "detail/StateRegistry.hpp"
@@ -40,14 +41,8 @@
 #endif
 
 struct lua_State;
-struct lua_Debug;
 
 namespace Lua {
-
-namespace detail {
-void masterHook(lua_State* L, lua_Debug* ar); // src/Limits.cpp
-class CallbackCall; // Function.hpp
-}
 
 constexpr uint32_t bit(uint32_t n) { return 1 << n; }
 
@@ -145,19 +140,9 @@ public:
 	 */
 	State(lua_State* state);
 
-private:
-	// Internal: borrowed wrapper from a pre-resolved context. Skips
-	// StateRegistry::acquire's registry lookup by retaining the given
-	// ctx directly. Used by Lua trampolines that already called find().
-	// The caller MUST pass a ctx whose lua_State matches `state` (the
-	// trampoline got both from find on the same incoming pointer).
-	State(detail::StateContext* ctx, lua_State* state);
-
-public:
 	State(const State&) = delete;
-	// Move is deleted on purpose: the facades (binding, diagnostics, limits)
-	// refer to this object. Wrap in std::unique_ptr<State> if movability is
-	// needed.
+	// Move is deleted on purpose: `binding` refers to this object. Wrap in
+	// std::unique_ptr<State> if movability is needed.
 	State(State&&) = delete;
 	State& operator=(const State&) = delete;
 	State& operator=(State&&) = delete;
@@ -269,7 +254,7 @@ public:
 	*/
 	template <typename T>
 	LuaError::Status loadScript(T key, const char* code, const char* chunkName = nullptr) {
-		return reportLoadStatus(m_registry.loadScript<T>(key, code, chunkName));
+		return m_caller.reportLoadStatus(m_registry.loadScript<T>(key, code, chunkName));
 	}
 
 	template <typename T>
@@ -292,7 +277,7 @@ public:
 	 */
 	template <typename T>
 	LuaError::Status loadScript(T key, const File& path) {
-		return reportLoadStatus(m_registry.loadScriptFromFile<T>(key, path));
+		return m_caller.reportLoadStatus(m_registry.loadScriptFromFile<T>(key, path));
 	}
 
 	/**
@@ -315,14 +300,14 @@ public:
 			const auto status = (rc == LuaError::Status::RuntimeError)
 			    ? LuaError::Status::RegistryKeyNotFound
 			    : rc;
-			reportError(LuaError{
+			m_caller.reportError(LuaError{
 			    LuaError::Category::Runtime, status,
 			    status == LuaError::Status::InvalidKey
 			        ? "executeScript: registry key has an unsupported type"
 			        : "executeScript: registry key is missing or not a function"});
 			return status;
 		}
-		return finishCall(callFunction(0, 0));
+		return m_caller.finishCall(m_caller.callFunction(0, 0));
 	}
 
 	/**
@@ -378,9 +363,9 @@ public:
 	 */
 	template <int NumRet = 0, typename... Args>
 	LuaError::Status executeFunction(const detail::CString& name, const Args&... args) {
-		const auto rc = prepareCall("executeFunction", name, sizeof...(args), NumRet);
+		const auto rc = m_caller.prepareCall("executeFunction", name, sizeof...(args), NumRet);
 		if (rc != LuaError::Status::Ok) return rc;
-		return pushArgumentsAndCall<NumRet>(args...);
+		return m_caller.pushArgumentsAndCall<NumRet>(args...);
 	}
 
 	/**
@@ -392,14 +377,14 @@ public:
 	 */
 	template <int NumRet = 0, typename... Args>
 	LuaError::Status executeFunction(const LuaRef& fn, const Args&... args) {
-		const auto rc = prepareCall("executeFunction", fn, sizeof...(args), NumRet);
+		const auto rc = m_caller.prepareCall("executeFunction", fn, sizeof...(args), NumRet);
 		if (rc != LuaError::Status::Ok) return rc;
-		return pushArgumentsAndCall<NumRet>(args...);
+		return m_caller.pushArgumentsAndCall<NumRet>(args...);
 	}
 
 	template <int NumRet = 0, typename T>
 	LuaError::Status executeFunctionWithArgsArray(const detail::CString& name, const T* args, size_t numArgs) {
-		const auto rc = prepareCall("executeFunctionWithArgsArray", name, numArgs, NumRet);
+		const auto rc = m_caller.prepareCall("executeFunctionWithArgsArray", name, numArgs, NumRet);
 		if (rc != LuaError::Status::Ok) return rc;
 		if constexpr (detail::is_nothrow_push_v<T>) {
 			for (size_t i = 0; i < numArgs; ++i) {
@@ -412,7 +397,7 @@ public:
 			}
 			pushGuard.release();
 		}
-		return finishCall(callFunction(static_cast<int>(numArgs), NumRet));
+		return m_caller.finishCall(m_caller.callFunction(static_cast<int>(numArgs), NumRet));
 	}
 
 	/**
@@ -432,7 +417,7 @@ public:
 		if (executeFunction<detail::resultCount<T>()>(name, args...) != LuaError::Status::Ok) {
 			return std::nullopt;
 		}
-		return popTypedReturn<T>("executeFunctionReturning", &name);
+		return m_caller.popTypedReturn<T>("executeFunctionReturning", &name);
 	}
 
 	/// executeFunctionReturning for the function @p fn refers to.
@@ -441,7 +426,7 @@ public:
 		if (executeFunction<detail::resultCount<T>()>(fn, args...) != LuaError::Status::Ok) {
 			return std::nullopt;
 		}
-		return popTypedReturn<T>("executeFunctionReturning", nullptr);
+		return m_caller.popTypedReturn<T>("executeFunctionReturning", nullptr);
 	}
 
 	/// Array-argument variant of executeFunctionReturning. The return type
@@ -452,7 +437,7 @@ public:
 		if (executeFunctionWithArgsArray<1>(name, args, numArgs) != LuaError::Status::Ok) {
 			return std::nullopt;
 		}
-		return popTypedReturn<T>("executeFunctionWithArgsArrayReturning", &name);
+		return m_caller.popTypedReturn<T>("executeFunctionWithArgsArrayReturning", &name);
 	}
 
 #if LUAEMBED_HAS_SPAN
@@ -591,216 +576,38 @@ public:
 	 */
 
 private:
-	friend class Diagnostics; // reaches m_context and installDebugHook
-	friend class Limits;      // reaches m_context
-	friend void detail::masterHook(lua_State*, lua_Debug*); // borrowed-view ctor for the debug hook
-	friend class IsolatedRun; // readFailureReason and reportError
-	friend class detail::CallbackCall; // callFunction and the error helpers, unreported
-
 	// Shared body of the VM-creating constructors.
 	void initOwned(Library libraries, const Policy& policy);
 	constexpr static const char* const HandleName = "StateHandle";
 
-	// Owner-only debug-hook plumbing behind Diagnostics::registerDebugHook.
-	// Kept on State because the hook trampoline builds a borrowed-view State
-	// through the private (StateContext*, lua_State*) constructor and the hook
-	// slot's lifetime is tied to the owning State's destructor.
-	void installDebugHook(DebugHook hook, int mask, int count);
-
 	void anchorOwned(void* ptr, void (*deleter)(void*));
 	void transferStringOwnership(std::string s);
 
-	// Pops the error message from the top of the Lua stack (if any) and
-	// returns it packaged as a LuaError. Made explicit so the stack effect
-	// is visible at the call site: pair it with reportError(LuaError) for
-	// the Lua-status path.
-	LuaError popErrorFromStack(LuaError::Category category, LuaError::Status status);
-
-	// Fans a LuaError out to the configured logger and handler. The logger
-	// runs first so a throwing handler does not erase the log. No Lua-stack
-	// side effects — use popErrorFromStack() to construct an error from the
-	// stack, or construct a LuaError directly for synthetic failures.
-	void reportError(LuaError err);
-
-	// Choke-point for the "Lua API returned a status code" pattern. On Ok
-	// this is a no-op that returns Ok; on any error status it pops the error
-	// from the stack and dispatches to logger/handler. Both overloads exist
-	// so callers that already hold a Status don't round-trip through int.
-	LuaError::Status reportStatus(LuaError::Category category, int rawStatus);
-	LuaError::Status reportStatus(LuaError::Category category, LuaError::Status status);
 	template <NativeFunction Func>
 	static int catchingNative(lua_State* state) {
 		return detail::callCatching(state, [state]() -> int { return Func(state); });
 	}
 
-	// loadScript's result: a Load error from the stack, or InvalidKey
-	// (nothing on the stack) reported with its own message.
-	LuaError::Status reportLoadStatus(LuaError::Status status);
-
-	// reportStatus for the status of callFunction, with the Ok path inline:
-	// a host call that succeeds does not leave the header.
-	LuaError::Status finishCall(int rawStatus) {
-		const auto status = static_cast<LuaError::Status>(rawStatus);
-		if (status == LuaError::Status::Ok) return status;
-		return reportStatus(LuaError::Category::Runtime, status);
-	}
-
-	// Throws std::logic_error if this State does not own its lua_State.
-	// `api` is the method name embedded in the message; each call site
-	// documents the specific owner-only reason.
-	void requireOwnedState(const char* api) const;
-
 	template <typename U>
 	static void deleteTyped(void* p) noexcept { delete static_cast<U*>(p); }
-
-	// Shared tail for the *Returning overloads: read the top stack value via
-	// Stack<T>::tryGet (which handles both class-pointer userdata and value
-	// types correctly), then always pop the one return slot the caller's
-	// pcall(..., 1) reserved. The earlier `getTypeFor<T>() == getType(-1)`
-	// gate was broken for class pointers — every T* mapped to LightUserData
-	// while bound objects live as full userdata, so the optional was always
-	// nullopt for bound returns.
-	//
-	// Tuple/pair T: the call reserved one slot per element; each is read with
-	// its own Stack<E>::tryGet and all slots are popped regardless of outcome.
-	//
-	// A result of the wrong type is reported as ResultTypeMismatch through
-	// the handler, after the results are popped, (@p api and the function: @p name, or a reference when
-	// null) and yields nullopt.
-	template <typename T>
-	std::optional<T> popTypedReturn(const char* api, const detail::CString* name) {
-		static_assert(!detail::is_borrowed_string_v<T>,
-		              "luaembed: std::string_view / const char* cannot be a return "
-		              "type here — the Lua string is popped before you can read it. "
-		              "Use std::string.");
-		if constexpr (detail::is_tuple_like_v<T>) {
-			constexpr int count = detail::resultCount<T>();
-			std::optional<LuaError> error;
-			std::optional<T> result = readTupleFromTop<T>(
-				api, name, error, std::make_index_sequence<static_cast<std::size_t>(count)>{});
-			Basics::popStack(m_state, count); // before the report: a throwing handler leaves the stack clean
-			if (error) reportError(std::move(*error));
-			return result;
-		} else {
-			std::optional<T> result = Stack<T>::tryGet(m_state, -1);
-			if (result) {
-				Basics::popStack(m_state, 1);
-				return result;
-			}
-			reportResultMismatch(api, name, &describeReadFailure<T>);
-			return std::nullopt;
-		}
-	}
-
-	template <typename T, std::size_t... I>
-	std::optional<T> readTupleFromTop(const char* api, const detail::CString* name,
-	                                  std::optional<LuaError>& error, std::index_sequence<I...>) {
-		constexpr int count = static_cast<int>(sizeof...(I));
-		// Element I sits at stack index -(count - I).
-		std::tuple<std::optional<std::tuple_element_t<I, T>>...> parts{
-			Stack<std::tuple_element_t<I, T>>::tryGet(m_state, static_cast<int>(I) - count)...};
-		if (!(std::get<I>(parts).has_value() && ...)) {
-			const bool ok[] = {std::get<I>(parts).has_value()...};
-			constexpr NativeFunction describers[] = {&describeReadFailure<std::tuple_element_t<I, T>>...};
-			int first = 0;
-			while (ok[first]) ++first;
-			error = resultTypeMismatch(api, name, first + 1, count - first, describers[first]);
-			return std::nullopt;
-		}
-		return T(std::move(*std::get<I>(parts))...);
-	}
-
-	// Raises the Lua error Stack<T>::get gives for the value on top; run
-	// protected by resultTypeMismatch only to obtain its message.
-	template <typename T>
-	static int describeReadFailure(lua_State* state) {
-		(void)Stack<T>::get(state, -1);
-		return 0;
-	}
-
-	/// Why the value at @p slot is not of the type @p describer reads (the
-	/// message Stack<T>::get raises, "number expected, got nil"). Stack unchanged.
-	std::string readFailureReason(int slot, NativeFunction describer);
-	/// The ResultTypeMismatch error for result @p position (1-based), found
-	/// @p depth slots below the top, with the message @p describer raises.
-	/// Stack unchanged.
-	LuaError resultTypeMismatch(const char* api, const detail::CString* name, int position,
-	                            int depth, NativeFunction describer);
-	/// The single-result failure path, out of line to keep the read inline:
-	/// pops the result, then reports its resultTypeMismatch.
-	void reportResultMismatch(const char* api, const detail::CString* name, NativeFunction describer);
-
-	/**
-	 * @brief loads a function from the global scope onto the stack
-	 * @param funcName The name of the function
-	 * @return true if the function was found and loaded, false otherwise
-	*/
-	bool loadFunction(const detail::CString& funcName);
-
-	/**
-	 * @brief First half of the executeFunction* calls: reserve Lua stack room
-	 *        for @p numArgs arguments and @p numResults results, then push the
-	 *        function @p name.
-	 *
-	 * Reports FunctionNotFound or StackOverflow itself (with @p api in the
-	 * message) and leaves the stack unchanged on failure. On Ok the function
-	 * is on top.
-	 */
-	LuaError::Status prepareCall(const char* api, const detail::CString& name,
-	                             std::size_t numArgs, int numResults);
-	/// prepareCall for a referenced function; throws std::logic_error (stack
-	/// unchanged) if @p fn belongs to another VM or its VM is gone.
-	LuaError::Status prepareCall(const char* api, const LuaRef& fn,
-	                             std::size_t numArgs, int numResults);
-	// Shared by both prepareCall overloads: the stack room check, and its
-	// error report (with @p callee in the message).
-	bool hasCallStackRoom(std::size_t numArgs, int numResults);
-	LuaError::Status reportCallStackOverflow(const char* api, std::string_view callee,
-	                                         std::size_t numArgs, int numResults);
-
-	/// Second half of executeFunction: push the arguments above the function
-	/// prepareCall left on top, then call it.
-	template <int NumRet, typename... Args>
-	LuaError::Status pushArgumentsAndCall(const Args&... args) {
-		if constexpr ((detail::is_nothrow_push_v<std::decay_t<const Args>> && ...)) {
-			(Stack<std::decay_t<const Args>>::push(m_state, args), ...);
-		} else {
-			// A throwing push (e.g. a non-owning shared_ptr) must not leave the
-			// function and the earlier arguments behind.
-			StackGuard pushGuard(m_state);
-			(Stack<std::decay_t<const Args>>::push(m_state, args), ...);
-			pushGuard.release();
-		}
-		return finishCall(callFunction(sizeof...(args), NumRet));
-	}
-
-	/**
-	 * @brief calls a function that is on the stack
-	 * @param numArgs The number of arguments that are on the stack
-	 * @param numResults The number of results that are expected
-	 * @return The status of the lua virtual machine
-	*/
-	int callFunction(int numArgs, int numResults);
-
-	using StateContext = detail::StateContext;
 
 	// m_isMain MUST stay declared before m_context: m_context's initializer
 	// writes m_isMain via a bool& out-param, and a default-init that runs
 	// AFTER would silently clobber the write (every State becomes non-main).
-	lua_State*          m_state;
-	bool                m_isMain = false;
-	StateContext*       m_context;
-	Registry            m_registry;
+	lua_State*            m_state;
+	bool                  m_isMain = false;
+	detail::StateContext* m_context;
+	detail::Caller        m_caller{m_context, m_state}; // calls and their error handling
+	Registry              m_registry;
 
 public:
 	// Facade sub-objects. Declared last so their initializers see the already-
-	// constructed VM members: `variables` copies m_state by value, so it must
-	// outlive nothing but be constructed after it; `binding`/`diagnostics` bind
-	// to *this. None are copyable or movable.
+	// constructed VM members; only `binding` refers to *this. None are copyable
+	// or movable.
 	Variables   variables{m_state};
 	Binding     binding{*this};
-	Diagnostics diagnostics{*this};
-	Limits      limits{*this};
+	Diagnostics diagnostics{m_context, m_isMain};
+	Limits      limits{m_context, m_state};
 };
 
 } // namespace Lua

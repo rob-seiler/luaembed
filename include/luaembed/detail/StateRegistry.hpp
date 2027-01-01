@@ -55,7 +55,7 @@ struct StateContext {
 	int              debugCountLeft = 0; // src/Limits.cpp (detail::applyHook)
 	WarningState     warning;
 	bool             tracebackEnabled = false; // opt-in pcall message handler (Diagnostics::setTracebackEnabled)
-	std::string      pendingTraceback;         // set by the msgh, consumed by State::popErrorFromStack
+	std::string      pendingTraceback;         // set by the msgh, consumed by Caller::popErrorFromStack
 	// Liveness token LuaRefs hold weakly; made on the first ref, gone with
 	// the context (src/LuaRef.cpp).
 	std::shared_ptr<void> refToken;
@@ -67,7 +67,7 @@ struct StateContext {
 	std::atomic<bool> interruptRequested{false}; // the only field set from another thread
 	std::atomic<bool> hookDirty{false};          // an abort switched to a per-instruction hook
 	std::uint8_t      abortReason = 0;           // detail::AbortReason
-	int               protectedDepth = 0;        // nesting of State::callFunction
+	int               protectedDepth = 0;        // nesting of Caller::callFunction
 	// Memory limit: an allocator wrapper, installed at construction (owned
 	// VMs) or on first setMemoryLimit (borrowed ones); nullptr before.
 	MemoryTracker*    memory = nullptr;
@@ -120,9 +120,7 @@ public:
 	// Non-owning lookup. Returns nullptr when no context exists.
 	static StateContext* find(lua_State* state) noexcept;
 
-	// ++refCount on a ctx the caller already resolved (typically via
-	// find() in a Lua trampoline). Lets the borrowed-view State ctor
-	// skip a redundant mainThreadOf+map-lookup.
+	// ++refCount on a context found with find(); pair it with release().
 	static StateContext* retain(StateContext* ctx) noexcept;
 };
 
