@@ -152,6 +152,10 @@ lua_State* LuaRef::pushTable() const {
 	return state;
 }
 
+void LuaRef::checkTable() const {
+	lua_pop(pushTable(), 1);
+}
+
 lua_State* detail::LuaRefAccess::stateOf(const LuaRef& ref) {
 	if (ref.m_main == nullptr) return nullptr;
 	if (ref.m_alive.expired()) throwVmGone();

@@ -22,6 +22,9 @@ namespace Lua {
 
 namespace detail {
 class CallbackCall; // Function.hpp
+template <typename Step> class TableRange; // detail/TableIteration.hpp
+template <typename Key, typename Value> struct FieldStep;
+template <typename T> struct ElementStep;
 }
 
 /**
@@ -147,6 +150,36 @@ public:
 		return std::move(*this);
 	}
 
+	/**
+	 * @brief The fields of the referenced table, for a range-based for, as
+	 *        pairs in Lua: in no particular order, raw (no __pairs).
+	 *
+	 *     for (auto [key, value] : cfg.fields()) ...                      // LuaRefs
+	 *     for (auto [name, limit] : cfg.fields<std::string, double>()) ...
+	 *
+	 * With types, each field is read as get<T>() reads a value and a field of
+	 * another type throws TypeMismatchException. Cheaper than LuaRefs, which
+	 * take a registry reference each.
+	 *
+	 * The loop body may change and clear existing fields, not add new ones
+	 * (fields may then be skipped or repeated, or std::logic_error is thrown).
+	 * Throws TypeMismatchException if the value is not a table.
+	 */
+	template <typename Key = LuaRef, typename Value = LuaRef>
+	[[nodiscard]] detail::TableRange<detail::FieldStep<Key, Value>> fields() const;
+
+	/**
+	 * @brief The values at 1, 2, 3, ... of the referenced table up to the
+	 *        first nil, in this order, as ipairs in Lua, but raw.
+	 *
+	 *     for (double point : list.elements<double>()) ...
+	 *
+	 * LuaRefs without a type; otherwise as fields(). The loop body may change
+	 * the table as it likes.
+	 */
+	template <typename T = LuaRef>
+	[[nodiscard]] detail::TableRange<detail::ElementStep<T>> elements() const;
+
 	/// Give the referenced table the metatable registered under @p name
 	/// (luaL_newmetatable, a bound class); false, and nothing changed, if
 	/// there is none. Throws TypeMismatchException if the value is not a
@@ -209,6 +242,8 @@ private:
 	// Pushes the referenced table onto m_main; throws TypeMismatchException
 	// (stack unchanged) if the value is not a table.
 	lua_State* pushTable() const;
+	// Throws TypeMismatchException if the value is not a table.
+	void checkTable() const;
 
 	template <typename Key>
 	lua_State* pushField(Key key) const {
@@ -286,5 +321,7 @@ FieldProxy<detail::OwnedRefRoot, Key> LuaRef::operator[](Key key) && {
 }
 
 } // namespace Lua
+
+#include "detail/TableIteration.hpp" // fields and elements, which need the complete LuaRef
 
 #endif // LUAEMBED_LUAREF_HPP
