@@ -3,15 +3,15 @@
 
 #include "Basics.hpp"
 #include "ErrorHandling.hpp"
-#include "Value.hpp"
 #include "Table.hpp"
 #include "Stack.hpp"
 #include "File.hpp"
 
 #include <cmath>
 #include <string>
-#include <map>
+#include <string_view>
 #include <type_traits>
+#include <utility>
 
 struct lua_State;
 
@@ -21,34 +21,34 @@ class Registry : public Table {
 public:
 	Registry(lua_State* L);
 
-	LuaError::Status loadScript(Value key, const char* src, const char* chunkName = nullptr);
-	LuaError::Status loadScriptFromFile(Value key, const File& path);
-
 	// Scripts live in a private table of the registry, not in the registry
 	// itself: its integer keys belong to luaL_ref (and LUA_RIDX_*), so a
 	// script key 1 or 4 would replace Lua's or luaembed's own references.
 	// @p chunkName as for State::load; null names the chunk after its source.
+	// Keys: see assertKey. InvalidKey for a null C string or a NaN.
 	template <typename T>
 	LuaError::Status loadScript(T key, const char* src, const char* chunkName = nullptr) {
+		assertKey<T>();
 		if (isInvalidKey(key)) return LuaError::Status::InvalidKey;
-		LuaError::Status res = loadString(m_state, src, chunkName);
-		if (res == LuaError::Status::Ok) res = storeLoaded(key);
+		const LuaError::Status res = loadString(m_state, src, chunkName);
+		if (res == LuaError::Status::Ok) storeLoaded(std::move(key));
 		return res;
 	}
 
 	template <typename T>
 	LuaError::Status loadScriptFromFile(T key, const File& path) {
+		assertKey<T>();
 		if (isInvalidKey(key)) return LuaError::Status::InvalidKey;
-		LuaError::Status res = loadFile(m_state, path);
-		if (res == LuaError::Status::Ok) res = storeLoaded(key);
+		const LuaError::Status res = loadFile(m_state, path);
+		if (res == LuaError::Status::Ok) storeLoaded(std::move(key));
 		return res;
 	}
 
-	LuaError::Status getScript(Value key);
-
 	template <typename T>
 	LuaError::Status getScript(T key) {
-		Stack<T>::push(m_state, key);
+		assertKey<T>();
+		if (isInvalidKey(key)) return LuaError::Status::InvalidKey;
+		Stack<T>::push(m_state, std::move(key));
 		if (fetchScript(m_state) != Type::Function) {
 			Basics::popStack(m_state, 1);
 			return LuaError::Status::RuntimeError;
@@ -69,30 +69,29 @@ public:
 	                                   const char* chunkName = nullptr, const char* mode = nullptr);
 
 private:
+	template <typename T>
+	static constexpr void assertKey() {
+		static_assert(std::is_arithmetic_v<T> || std::is_enum_v<T> || std::is_same_v<T, std::string> ||
+		              std::is_same_v<T, std::string_view> || std::is_same_v<T, const char*> ||
+		              std::is_same_v<T, char*>,
+		              "luaembed: a script key is a string, a number, an enum or a bool");
+	}
 	// A NaN or nil table key raises (unprotected here, so it would abort): a
 	// NaN, or a null C string (pushed as nil).
 	template <typename T>
-	static bool isInvalidKey(const T& key) noexcept {
+	static bool isInvalidKey([[maybe_unused]] const T& key) noexcept {
 		if constexpr (std::is_floating_point_v<T>) return std::isnan(key);
 		else if constexpr (std::is_same_v<T, const char*> || std::is_same_v<T, char*>) return key == nullptr;
 		else return false;
 	}
-	// [chunk] -> []: scripts[key] = chunk, or InvalidKey (chunk dropped) for
-	// a key that pushes nil or NaN (an empty optional or LuaRef). A throwing
-	// push drops the chunk too.
+	// [chunk] -> []: scripts[key] = chunk, for a key that is not invalid.
 	template <typename T>
-	LuaError::Status storeLoaded(const T& key) {
-		try {
-			Stack<T>::push(m_state, key);
-		} catch (...) {
-			Basics::popStack(m_state, 1);
-			throw;
-		}
-		return storeScript(m_state) ? LuaError::Status::Ok : LuaError::Status::InvalidKey;
+	void storeLoaded(T key) {
+		Stack<T>::push(m_state, std::move(key));
+		storeScript(m_state);
 	}
-	// [chunk, key] -> []: scripts[key] = chunk; false (both dropped) for a
-	// nil or NaN key, which rawset would raise on.
-	static bool storeScript(lua_State* state);
+	// [chunk, key] -> []: scripts[key] = chunk.
+	static void storeScript(lua_State* state);
 	// [key] -> [scripts[key]], returning its type.
 	static Type fetchScript(lua_State* state);
 

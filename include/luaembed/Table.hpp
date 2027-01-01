@@ -3,7 +3,6 @@
 
 #include "TypeMismatchException.hpp"
 #include "Basics.hpp"
-#include "Value.hpp"
 #include "Stack.hpp"
 #include "StackGuard.hpp"
 #include "detail/CString.hpp"
@@ -11,6 +10,7 @@
 #include <string_view>
 #include <functional>
 #include <map>
+#include <utility>
 
 struct lua_State;
 
@@ -34,9 +34,9 @@ public:
 	template <typename Key, typename Value>
 	void setElement(Key key, Value value) {
 		StackGuard guard(m_state, 0); // drops the key if a push or the check throws
-		Stack<Key>::push(m_state, key);
+		Stack<Key>::push(m_state, std::move(key));
 		checkKey(m_state, -1, m_integerKeysReserved);
-		Stack<Value>::push(m_state, value);
+		Stack<Value>::push(m_state, std::move(value));
 		setTableRaw(m_state, m_tableIndex);
 		guard.release();
 	}
@@ -66,10 +66,6 @@ public:
 		Basics::popStack(m_state, 1);
 		return retVal;
 	}
-
-	/// Copy of the table (nested tables included). Entries with a function,
-	/// userdata or thread key are skipped; such values read as nil.
-	std::map<Value, Value> readGeneric();
 
 	template <typename Key, typename Value>
 	std::map<Key, Value> read() {
@@ -128,16 +124,13 @@ public:
 		return result;
 	}
 
+	/// setElement for every entry; those written before a throw stay.
     template <typename Key, typename Value>
     void write(const std::map<Key, Value>& map) {
         for (const auto& [key, value] : map) {
 			setElement(key, value);
         }
     }
-
-	/// Throws std::invalid_argument for a nil or NaN key, as setElement.
-	/// Entries written before the throw stay in the table.
-	void writeGeneric(const std::map<Value, Value>& map);
 
 	/**
 	 * \brief work on the nested table with the given name

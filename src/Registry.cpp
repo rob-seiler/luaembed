@@ -4,7 +4,6 @@
 #include "Limits.hpp" // detail::chunkMode
 
 #include <cerrno>
-#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <fstream>
@@ -52,45 +51,6 @@ std::string pathToUtf8(const File& p) {
 
 Registry::Registry(lua_State* L) : Table(L, LUA_REGISTRYINDEX) {
 	m_integerKeysReserved = true;
-}
-
-LuaError::Status Registry::loadScript(Value key, const char* src, const char* chunkName) {
-	switch (key.getType()) {
-		case Type::Boolean: return loadScript(key.get<bool>(), src, chunkName);
-		case Type::Number:
-			if (key.isInteger()) {
-				return loadScript(key.get<int64_t>(), src, chunkName);
-			}
-			return loadScript(key.get<double>(), src, chunkName);
-		case Type::String: return loadScript(key.get<std::string>().c_str(), src, chunkName);
-		default: return LuaError::Status::InvalidKey;
-	}
-}
-
-LuaError::Status Registry::loadScriptFromFile(Value key, const File& path) {
-	switch (key.getType()) {
-		case Type::Boolean: return loadScriptFromFile(key.get<bool>(), path);
-		case Type::Number:
-			if (key.isInteger()) {
-				return loadScriptFromFile(key.get<int64_t>(), path);
-			}
-			return loadScriptFromFile(key.get<double>(), path);
-		case Type::String: return loadScriptFromFile(key.get<std::string>().c_str(), path);
-		default: return LuaError::Status::InvalidKey;
-	}
-}
-
-LuaError::Status Registry::getScript(Value key) {
-	switch (key.getType()) {
-		case Type::Boolean: return getScript(key.get<bool>());
-		case Type::Number:
-			if (key.isInteger()) {
-				return getScript(key.get<int64_t>());
-			}
-			return getScript(key.get<double>());
-		case Type::String: return getScript(key.get<std::string>().c_str());
-		default: return LuaError::Status::InvalidKey;
-	}
 }
 
 bool Registry::copyContent(Registry& other) {
@@ -199,18 +159,12 @@ LuaError::Status Registry::loadFile(lua_State* state, const File& path) {
 		                 detail::chunkMode(state)));
 }
 
-bool Registry::storeScript(lua_State* L) {
-	if (lua_isnil(L, -1) ||
-	    (lua_type(L, -1) == LUA_TNUMBER && !lua_isinteger(L, -1) && std::isnan(lua_tonumber(L, -1)))) {
-		lua_pop(L, 2);
-		return false;
-	}
+void Registry::storeScript(lua_State* L) {
 	pushScripts(L);     // [chunk, key, scripts]
 	lua_insert(L, -3);  // [scripts, chunk, key]
 	lua_insert(L, -2);  // [scripts, key, chunk]
 	lua_rawset(L, -3);
 	lua_pop(L, 1);
-	return true;
 }
 
 Type Registry::fetchScript(lua_State* L) {

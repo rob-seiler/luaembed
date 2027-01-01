@@ -138,7 +138,7 @@ LuaError::Status Caller::reportStatus(LuaError::Category category, LuaError::Sta
 LuaError::Status Caller::reportLoadStatus(LuaError::Status status) {
 	if (status == LuaError::Status::InvalidKey) {
 		reportError(LuaError{LuaError::Category::Load, status,
-		                     "loadScript: invalid registry key (nil, NaN or an unsupported type)"});
+		                     "loadScript: invalid registry key (a null string or NaN)"});
 		return status;
 	}
 	return reportStatus(LuaError::Category::Load, status);

@@ -196,9 +196,9 @@ TEST_F(NumberConversionTest, TableReadsCheckTheSubtype) {
 	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
-TEST_F(NumberConversionTest, GenericKeepsTheSubtype) {
+TEST_F(NumberConversionTest, ValueKeepsTheSubtype) {
 	run("t = { i = 2, f = 2.0, h = 2.5, s = 'a\\0b' }");
-	const auto map = lua.variables.readTableGeneric("t");
+	const auto map = lua.variables["t"].get<Value>().get<std::map<Value, Value>>();
 	const Value& i = map.at(Value("i"));
 	const Value& f = map.at(Value("f"));
 	const Value& h = map.at(Value("h"));
@@ -235,7 +235,7 @@ TEST_F(NumberConversionTest, GenericKeepsTheSubtype) {
 
 	// Pushing keeps the subtype and the full string.
 	lua.variables.withTableDo("out", [&](Table& table) {
-		table.writeGeneric({{Value("f"), f}, {Value("i"), i}, {Value("s"), map.at(Value("s"))}});
+		table.write(std::map<Value, Value>{{Value("f"), f}, {Value("i"), i}, {Value("s"), map.at(Value("s"))}});
 	}, true);
 	run("assert(math.type(out.f) == 'float' and math.type(out.i) == 'integer' and #out.s == 3)");
 }

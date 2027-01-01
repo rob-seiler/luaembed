@@ -128,7 +128,7 @@ TEST(HostSafetyTest, LoadScriptWithInvalidKeyIsReported) {
 	const char* nullKey = nullptr;
 	EXPECT_EQ(lua.loadScript(nullKey, "x = 1"), Status::InvalidKey);
 	EXPECT_NE(lastMessage(log).find("invalid registry key"), std::string::npos) << lastMessage(log);
-	EXPECT_EQ(lua.loadScript(std::optional<std::string>{}, "x = 1"), Status::InvalidKey);
+	EXPECT_EQ(lua.loadScript(std::nan(""), "x = 1"), Status::InvalidKey);
 	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
@@ -222,20 +222,21 @@ TEST(HostSafetyTest, IntegerScriptKeysDoNotHitRegistryReferences) {
 	EXPECT_EQ(destroyed, 1);
 }
 
-// readTableGeneric copies nested tables: a cycle has no finite copy.
-TEST(HostSafetyTest, GenericReadOfACyclicTable) {
+// A Value copies nested tables: a cycle has no finite copy.
+TEST(HostSafetyTest, ValueOfACyclicTable) {
 	State lua(State::LibBase);
 	ASSERT_EQ(lua.loadAndExecuteScript("t = { a = 1 } t.self = t"), Status::Ok);
-	EXPECT_THROW((void)lua.variables.readTableGeneric("t"), std::runtime_error);
+	EXPECT_EQ(lua.variables.read<Value>("t"), std::nullopt);
+	EXPECT_THROW((void)lua.variables.ref("t").get<Value>(), TypeMismatchException);
 	EXPECT_EQ(RawStack(lua).size(), 0);
 
 	// Deep but finite nesting is copied.
 	ASSERT_EQ(lua.loadAndExecuteScript(
 	              "d = {} local c = d for i = 1, 40 do c.n = {} c = c.n end c.leaf = true"),
 	          Status::Ok);
-	auto map = lua.variables.readTableGeneric("d");
+	const Value copy = lua.variables["d"].get<Value>();
 	int depth = 0;
-	for (const auto* level = &map; level->count(Value("n")) != 0; ++depth) {
+	for (const auto* level = &copy.get<const std::map<Value, Value>&>(); level->count(Value("n")) != 0; ++depth) {
 		level = &level->at(Value("n")).get<const std::map<Value, Value>&>();
 	}
 	EXPECT_EQ(depth, 40);
@@ -244,29 +245,30 @@ TEST(HostSafetyTest, GenericReadOfACyclicTable) {
 
 // Function, userdata and thread keys have no Value form: those entries are
 // skipped instead of colliding as nil keys, and the copy writes back (#75).
-TEST(HostSafetyTest, GenericReadSkipsUnrepresentableKeys) {
+TEST(HostSafetyTest, ValueSkipsUnrepresentableKeys) {
 	State lua(State::LibBase | State::LibCoroutine);
 	ASSERT_EQ(lua.loadAndExecuteScript(R"(
 		t = { a = 1, [print] = 2, [coroutine.create(print)] = 3, f = print }
 	)"), Status::Ok);
-	const auto map = lua.variables.readTableGeneric("t");
+	const Value copy = lua.variables["t"].get<Value>();
+	const auto& map = copy.get<const std::map<Value, Value>&>();
 	ASSERT_EQ(map.size(), 2u); // a and f; f's function value reads as nil
 	EXPECT_EQ(map.at(Value("a")), Value(1));
 	EXPECT_EQ(map.at(Value("f")), Value());
-	EXPECT_NO_THROW(lua.variables.write("copy", Value(map)));
+	EXPECT_NO_THROW(lua.variables.write("copy", copy));
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(copy.a == 1 and copy.f == nil)"), Status::Ok);
 	EXPECT_EQ(RawStack(lua).size(), 0);
 }
 
 // A Value holding a table is pushed as a new table (nested ones too).
-TEST(HostSafetyTest, PushingATableGenericCreatesATable) {
+TEST(HostSafetyTest, PushingATableValueCreatesATable) {
 	State lua(State::LibBase);
 	const std::map<Value, Value> inner{{Value("x"), Value(1)}};
 	const std::map<Value, Value> map{{Value("a"), Value(2)}, {Value("n"), Value(inner)}};
 	lua.variables.write("t", Value(map));
 	EXPECT_EQ(RawStack(lua).size(), 0);
 	EXPECT_EQ(lua.loadAndExecuteScript("assert(t.a == 2 and t.n.x == 1)"), Status::Ok);
-	EXPECT_EQ(lua.variables.readTableGeneric("t"), map);
+	EXPECT_EQ(lua.variables.read<Value>("t"), Value(map));
 }
 
 // lua_rawset raises on a nil or NaN key: the host gets an exception instead.
@@ -275,12 +277,13 @@ TEST(HostSafetyTest, NilAndNaNTableKeysAreRejected) {
 	const double nan = std::nan("");
 	lua.createTable("t", [nan](Table& table) {
 		EXPECT_THROW(table.setElement(nan, 1), std::invalid_argument);
-		EXPECT_THROW(table.writeGeneric({{Value(), Value(1)}}), std::invalid_argument);
-		EXPECT_THROW(table.writeGeneric({{Value(nan), Value(1)}}), std::invalid_argument);
+		EXPECT_THROW(table.setElement(Value(), 1), std::invalid_argument);
+		EXPECT_THROW(table.setElement("v", Value(std::map<Value, Value>{{Value(), Value(1)}})), std::invalid_argument);
+		EXPECT_THROW(table.setElement("v", Value(std::map<Value, Value>{{Value(nan), Value(1)}})), std::invalid_argument);
 		table.setElement("ok", 1);
 	});
 	EXPECT_EQ(RawStack(lua).size(), 0);
-	EXPECT_EQ(lua.loadAndExecuteScript("assert(t.ok == 1)"), Status::Ok);
+	EXPECT_EQ(lua.loadAndExecuteScript("assert(t.ok == 1 and t.v == nil)"), Status::Ok);
 }
 
 // Host lookups of globals are raw: a script's metatable on _G is not run

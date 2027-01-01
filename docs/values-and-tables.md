@@ -97,7 +97,7 @@ none fits, `tryGet` and `read` return `nullopt`, and a bound function raises
 `boolean, integer, number or string expected, got table`.
 
 Bound classes go in as `std::shared_ptr<T>` or `std::reference_wrapper<T>`.
-For data of any shape, nested tables included, use `Lua::Value`.
+For data of any shape, nested tables included, use [`Lua::Value`](#data-of-any-shape-luavalue).
 
 Write `std::string("auto")`, not `"auto"`: before GCC 10 a string literal
 assigned to a variant with a `bool` alternative becomes `true`.
@@ -304,9 +304,9 @@ lua.executeScript("tick");
 lua.executeScript(7);
 ```
 
-Keys are strings, numbers or booleans. Loading under an existing key replaces
-the script. `executeScript` reports `RegistryKeyNotFound` for a key without a
-script. Scripts cannot reach the stored ones. The runs share the state's globals;
+Keys are strings, numbers, enums or booleans; other types do not compile.
+Loading under an existing key replaces the script. `executeScript` reports
+`RegistryKeyNotFound` for a key without a script. Scripts cannot reach the stored ones. The runs share the state's globals;
 use `load` with an [`IsolatedRun`](untrusted-scripts.md#isolated-runs) to
 keep them apart, or a `LuaRef` if you would rather hold the script than name
 it.
@@ -330,9 +330,35 @@ try {
 }
 ```
 
-### Type-erased reads: `variables.readTableGeneric`
+### Data of any shape: `Lua::Value`
 
-If you want to inspect a table without committing to a value type, `variables.readTableGeneric` wraps each cell in a `Value` that can be queried or converted to string.
+`Lua::Value` holds a copy of any plain data: nil, a boolean, a number, a
+string, light userdata, or a table of these with its nested tables. Read and
+write it like any other type: as a global, a field, an argument or a result.
+
+```c++
+std::optional<Lua::Value> config = lua.variables.read<Lua::Value>("config");
+if (config && config->isTable()) {
+    Lua::Value window = config->get("window");     // throws std::out_of_range if missing
+    std::cout << window.toString() << std::endl;
+    lua.variables.write("backup", *config);        // a new table, nested ones included
+}
+```
+
+The copy does not depend on the State: it may outlive it, or go to another
+thread. To only look at a table, iterate it with
+[`fields`](#iterating-a-table-fields-and-elements) or keep a `LuaRef`; neither
+copies the table.
+
+- nil is a `Value`, too: a missing global reads as a nil `Value`, not as `nullopt`.
+- Functions, objects and coroutines are no plain data: reading one gives
+  `nullopt`, and a bound function raises `plain data expected, got function`.
+  Inside a table they read as nil, and an entry with one as its key is left out.
+- Tables may nest up to 100 levels. One that nests deeper or contains itself
+  (`t.self = t`) is a mismatch as well.
+- A table reachable in two ways is copied twice. The size of a copy has no
+  limit; for untrusted scripts see [`StoringIsolatedRun`](untrusted-scripts.md),
+  which has one.
 
 A number keeps its subtype (`isInteger()` / `isDouble()`), and `toString()`
 formats it as Lua does (`2`, `2.0`, `2.5`). `get<T>()` for an arithmetic `T`
@@ -340,17 +366,6 @@ converts between the subtypes under the rules above and throws
 `std::out_of_range` when the value does not fit; a value that is not a number
 throws `std::bad_variant_access`. As in Lua, `2` and `2.0` compare equal, so
 they are the same key in a `std::map<Value, Value>`.
-
-Nested tables are copied up to 100 levels deep; deeper nesting, and a table
-that contains itself (`t.self = t`), throws `std::runtime_error`.
-
-```c++
-Lua::State state;
-auto map = state.variables.readTableGeneric("table");
-for (const auto& [key, value] : map) {
-    std::cout << key.toString() << ": " << value.toString() << std::endl;
-}
-```
 
 ### Paths into nested tables: `variables[...]`
 
@@ -408,9 +423,6 @@ Access from the host is raw, for globals (`variables`, `executeFunction`, …)
 as for `Table`: a metatable a script set on `_G` or on a table is not
 consulted, so the host never runs script code it did not call itself. A nil
 or NaN key, which Lua cannot store, throws `std::invalid_argument`.
-
-A `Value` holding a table (`variables.write("t", Lua::Value(map))`) is
-written as a new Lua table, nested tables included.
 
 ### Trivial writes: `variables.writeTable`
 

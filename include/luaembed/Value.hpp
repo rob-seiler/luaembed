@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 struct lua_State;
@@ -18,8 +19,13 @@ namespace Lua {
 
 class State;
 
-/// A copy of a Lua value in C++: nil, a boolean, a number, a string, light
-/// userdata or a table of these, nested. LuaRef refers to a value in Lua.
+/**
+ * @brief A copy of plain Lua data in C++: nil, a boolean, a number, a string,
+ *        light userdata or a table of these, nested.
+ *
+ * Independent of the State: it may outlive it or go to another thread. LuaRef
+ * refers to a value in Lua instead.
+ */
 class Value {
 public:
 	using Variant = std::variant<std::nullptr_t, bool, int64_t, double, std::string, void*, std::map<Value, Value>>;
@@ -41,11 +47,10 @@ public:
 	Value(const char* val)
 	    : m_value(val != nullptr ? Variant(std::string(val)) : Variant(nullptr)),
 	      m_type(val != nullptr ? Type::String : Type::Nil) { }
-	Value(const std::string& val) : m_value(val), m_type(Type::String) { }
+	Value(std::string val) : m_value(std::move(val)), m_type(Type::String) { }
 	Value(void* val) : m_value(val), m_type(Type::LightUserData) { }
 	Value(std::nullptr_t) : m_value(nullptr), m_type(Type::Nil) { }
-	Value(std::map<Value, Value> val) : m_value(val), m_type(Type::Table) { }
-	Value(const Value& other) : m_value(other.m_value), m_type(other.m_type) { }
+	Value(std::map<Value, Value> val) : m_value(std::move(val)), m_type(Type::Table) { }
 
 	/**
 	 * @brief The value as T. A Lua number keeps its subtype (isInteger /
@@ -73,7 +78,7 @@ public:
 
 	template <typename T>
 	void set(T val) {
-		m_value = val;
+		m_value = std::move(val);
 		m_type = Basics::getTypeFor<T>();
 	}
 
@@ -81,6 +86,12 @@ public:
 
 	std::string toString() const;
 
+	/**
+	 * @brief Copies the value at @p index, tables with their nested ones. A
+	 *        function, userdata or coroutine reads as nil; a table entry with
+	 *        one as its key is skipped. Throws std::runtime_error for tables
+	 *        nested deeper than 100 levels, which covers cycles (t.self = t).
+	 */
 	static Value fromStack(int index, State& state);
 	static Value fromStack(int index, lua_State* state);
 
@@ -97,7 +108,6 @@ public:
 	bool isTable() const;
 	bool operator==(const Value& other) const;
 	bool operator<(const Value& other) const;
-	Value& operator=(const Value& other);
 
 private:
 	template <typename T>
@@ -136,15 +146,6 @@ template <>
 inline const std::map<Value, Value>& Value::get<const std::map<Value, Value>&>() const {
 	return std::get<std::map<Value, Value>>(m_value);
 }
-
-namespace detail {
-/// Copies the table at @p index (nested tables included). Entries with a
-/// function, userdata or thread key are skipped (no Value form); such
-/// values read as nil. Throws
-/// std::runtime_error for nesting deeper than 100 levels, which covers
-/// cycles (t.self = t has no finite copy). @p depth: nesting so far.
-std::map<Value, Value> readGenericTable(lua_State* state, int index, int depth = 0);
-} // namespace detail
 
 } // namespace Lua
 
